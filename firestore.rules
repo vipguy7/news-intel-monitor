@@ -1,0 +1,168 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened global primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Entity validation blueprints (no resource/diff calls inside helpers)
+    function isValidIncident(data, userId) {
+      return data.keys().hasAll(['ownerId', 'category', 'state', 'eventDate', 'verified', 'cipherEnvelope', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'category', 'state', 'eventDate', 'verified', 'cipherEnvelope', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.category is string && data.category in ['airstrike', 'village_arson', 'military_column', 'artillery_drone', 'humanitarian', 'politics_affairs']
+        && data.state is string && data.state.size() <= 80
+        && data.eventDate is string && data.eventDate.size() >= 10 && data.eventDate.size() <= 32
+        && data.verified is bool
+        && data.cipherEnvelope is string && data.cipherEnvelope.size() >= 10 && data.cipherEnvelope.size() <= 16000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBookmark(data, userId) {
+      return data.keys().hasAll(['ownerId', 'itemId', 'category', 'cipherEnvelope', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'itemId', 'category', 'cipherEnvelope', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.itemId is string && isValidId(data.itemId)
+        && data.category is string && data.category.size() <= 40
+        && data.cipherEnvelope is string && data.cipherEnvelope.size() >= 10 && data.cipherEnvelope.size() <= 16000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWatchZone(data, userId) {
+      return data.keys().hasAll(['ownerId', 'name', 'label', 'lat', 'lon', 'radiusKm', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'label', 'lat', 'lon', 'radiusKm', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80 && data.name.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 120
+        && data.lat is number && data.lat >= 9.0 && data.lat <= 29.0
+        && data.lon is number && data.lon >= 91.5 && data.lon <= 102.0
+        && data.radiusKm is number && data.radiusKm >= 5 && data.radiusKm <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserVault(data, userId) {
+      return data.keys().hasAll(['ownerId', 'cipherEnvelope', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'cipherEnvelope', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.cipherEnvelope is string && data.cipherEnvelope.size() >= 10 && data.cipherEnvelope.size() <= 24000
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPollingLog(data, userId) {
+      return data.keys().hasAll(['ownerId', 'status', 'feedsOk', 'feedsFailed', 'itemsCount', 'durationMs', 'agentSummary', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'status', 'feedsOk', 'feedsFailed', 'itemsCount', 'durationMs', 'agentSummary', 'createdAt'])
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.status is string && data.status in ['ok', 'degraded', 'rate_limited', 'error']
+        && data.feedsOk is number && data.feedsOk >= 0 && data.feedsOk <= 500
+        && data.feedsFailed is number && data.feedsFailed >= 0 && data.feedsFailed <= 500
+        && data.itemsCount is number && data.itemsCount >= 0 && data.itemsCount <= 10000
+        && data.durationMs is number && data.durationMs >= 0 && data.durationMs <= 300000
+        && data.agentSummary is string && data.agentSummary.size() <= 600
+        && data.createdAt is timestamp;
+    }
+
+    // User-scoped private subcollections (PII and encrypted analyst records isolated per UID)
+    match /users/{userId} {
+      allow read, write: if false;
+
+      match /incidents/{incidentId} {
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow get: if isOwner(userId) && isValidId(incidentId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(incidentId)
+          && isValidIncident(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId) && isValidId(incidentId)
+          && existing().ownerId == request.auth.uid
+          && isValidIncident(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['category', 'state', 'eventDate', 'verified', 'cipherEnvelope', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(incidentId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /bookmarks/{bookmarkId} {
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow get: if isOwner(userId) && isValidId(bookmarkId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(bookmarkId)
+          && isValidBookmark(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId) && isValidId(bookmarkId)
+          && existing().ownerId == request.auth.uid
+          && isValidBookmark(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().itemId == existing().itemId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['category', 'cipherEnvelope', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(bookmarkId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /aois/{aoiId} {
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow get: if isOwner(userId) && isValidId(aoiId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(aoiId)
+          && isValidWatchZone(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId) && isValidId(aoiId)
+          && existing().ownerId == request.auth.uid
+          && isValidWatchZone(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'label', 'lat', 'lon', 'radiusKm', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(aoiId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /preferences/{prefId} {
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow get: if isOwner(userId) && isValidId(prefId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(prefId)
+          && isValidUserVault(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId) && isValidId(prefId)
+          && existing().ownerId == request.auth.uid
+          && isValidUserVault(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['cipherEnvelope', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(prefId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /pollingLogs/{logId} {
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+        allow get: if isOwner(userId) && isValidId(logId) && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(logId)
+          && isValidPollingLog(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(logId) && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}

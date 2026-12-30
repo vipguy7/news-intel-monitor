@@ -1,0 +1,3393 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Myanmar Conflict &amp; OSINT Monitor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+Myanmar:wght@400;600&display=swap"
+    rel="stylesheet" />
+  <!-- GOOGLE_MAPS_LOADER -->
+  <link rel="stylesheet" href="/static/vendor/leaflet.css" />
+  <link rel="stylesheet" href="/static/vendor/MarkerCluster.css" />
+  <link rel="stylesheet" href="/static/vendor/MarkerCluster.Default.css" />
+  <script src="/static/vendor/leaflet.js"></script>
+  <script src="/static/vendor/leaflet.markercluster.js"></script>
+  <style>
+    :root {
+      --bg: #080d16;
+      --surface: #0e1624;
+      --surface-2: #141f33;
+      --border: rgba(148, 163, 184, 0.14);
+      --border-hi: rgba(56, 189, 248, 0.35);
+      --text: #cbd5e1;
+      --bright: #f1f5f9;
+      --dim: #64748b;
+      --accent: #38bdf8;
+      --airstrike: #ff3b3b;
+      --arson: #ff6b1a;
+      --column: #f0b840;
+      --artillery: #a78bfa;
+      --humanitarian: #2dd4bf;
+      --affairs: #4da8ff;
+      --green: #34d399;
+      --font: 'Inter', 'Noto Sans Myanmar', system-ui, sans-serif;
+      --mono: 'JetBrains Mono', monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      overflow: hidden;
+    }
+
+    a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+
+    a:hover {
+      text-decoration: underline;
+    }
+
+    button {
+      font-family: var(--font);
+      cursor: pointer;
+    }
+
+    input,
+    select,
+    textarea {
+      font-family: var(--font);
+      background: #09101c;
+      color: var(--bright);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 10px;
+      font-size: 13px;
+      outline: none;
+    }
+
+    input:focus,
+    select:focus,
+    textarea:focus {
+      border-color: var(--accent);
+    }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.25);
+      border-radius: 3px;
+    }
+
+    /* Layout */
+    .app-shell {
+      display: grid;
+      grid-template-rows: auto 1fr;
+      height: 100vh;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 14px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+      z-index: 30;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--airstrike);
+      box-shadow: 0 0 10px var(--airstrike);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+
+      0%,
+      100% {
+        opacity: 1;
+      }
+
+      50% {
+        opacity: 0.4;
+      }
+    }
+
+    .brand-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--bright);
+      letter-spacing: 0.4px;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      color: var(--dim);
+      font-family: var(--mono);
+    }
+
+    .kpi-strip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .kpi-pill {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 9px;
+      font-size: 11px;
+      color: var(--text);
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    .kpi-pill:hover {
+      border-color: var(--border-hi);
+      background: #1a2842;
+    }
+
+    .kpi-pill .val {
+      font-family: var(--mono);
+      font-weight: 700;
+      font-size: 13px;
+      color: var(--bright);
+    }
+
+    .kpi-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      background: var(--surface-2);
+      color: var(--bright);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .btn:hover {
+      border-color: var(--border-hi);
+      background: #1a2942;
+    }
+
+    .btn-primary {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: rgba(56, 189, 248, 0.45);
+      color: #7dd3fc;
+    }
+
+    .btn-danger {
+      background: rgba(255, 59, 59, 0.15);
+      border-color: rgba(255, 59, 59, 0.45);
+      color: #fca5a5;
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--dim);
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: rgba(0, 0, 0, 0.25);
+    }
+
+    .conn-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+    }
+
+    .conn-dot.err {
+      background: var(--airstrike);
+    }
+
+    /* Workspace Grid */
+    .workspace {
+      display: grid;
+      grid-template-columns: 270px 1fr 420px;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    @media (max-width: 1180px) {
+      .workspace {
+        grid-template-columns: 230px 1fr 360px;
+      }
+    }
+
+    @media (max-width: 900px) {
+      .workspace {
+        grid-template-columns: 1fr;
+        grid-template-rows: 44vh 1fr;
+        position: relative;
+      }
+
+      .left-sidebar {
+        display: none;
+        position: absolute;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        width: 270px;
+        z-index: 600;
+        box-shadow: 8px 0 24px rgba(0, 0, 0, 0.65);
+      }
+
+      .left-sidebar.open {
+        display: flex;
+      }
+
+      #sidebarToggleBtn {
+        display: inline-flex !important;
+      }
+    }
+
+    #sidebarToggleBtn {
+      display: none;
+    }
+
+    .left-sidebar,
+    .right-panel {
+      background: var(--surface);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .left-sidebar {
+      border-right: 1px solid var(--border);
+      overflow-y: auto;
+      padding: 12px;
+      gap: 14px;
+    }
+
+    .right-panel {
+      border-left: 1px solid var(--border);
+    }
+
+    .sec-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--dim);
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .layer-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 5px 6px;
+      border-radius: 5px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .layer-item:hover {
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .layer-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .layer-count {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--dim);
+    }
+
+    /* State Breakdown */
+    .state-row {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding: 6px 7px;
+      border-radius: 6px;
+      cursor: pointer;
+      border: 1px solid transparent;
+    }
+
+    .state-row:hover {
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .state-row.active {
+      background: rgba(56, 189, 248, 0.1);
+      border-color: rgba(56, 189, 248, 0.35);
+    }
+
+    .state-row-top {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--bright);
+    }
+
+    .state-bar-bg {
+      height: 5px;
+      background: rgba(255, 255, 255, 0.07);
+      border-radius: 3px;
+      overflow: hidden;
+      display: flex;
+    }
+
+    .state-sub {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--dim);
+    }
+
+    .info-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .info-kv {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11.5px;
+    }
+
+    .info-kv span:last-child {
+      font-family: var(--mono);
+      color: var(--bright);
+    }
+
+    /* Map */
+    .map-wrap {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      min-width: 0;
+      min-height: 280px;
+    }
+
+    #map {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      background: #0a1220;
+    }
+
+    .dark-osm-tiles {
+      filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(92%) saturate(70%);
+    }
+
+    .map-overlay-bar {
+      position: absolute;
+      top: 10px;
+      left: 52px;
+      z-index: 800;
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      pointer-events: none;
+    }
+
+    .map-chip {
+      pointer-events: auto;
+      background: rgba(14, 22, 36, 0.9);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border);
+      color: var(--bright);
+      padding: 5px 9px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-family: var(--mono);
+    }
+
+    .map-chip.active {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .pick-banner {
+      position: absolute;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 500;
+      background: rgba(56, 189, 248, 0.95);
+      color: #05101c;
+      padding: 7px 14px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 700;
+      display: none;
+    }
+
+    .pick-banner.show {
+      display: block;
+    }
+
+    /* Right Panel */
+    .tabs {
+      display: flex;
+      border-bottom: 1px solid var(--border);
+      background: #0b1220;
+      overflow-x: auto;
+    }
+
+    .tab-btn {
+      flex: 1;
+      padding: 9px 8px;
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: var(--dim);
+      font-size: 11.5px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .tab-btn.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+      background: rgba(56, 189, 248, 0.06);
+    }
+
+    .filter-bar {
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .filter-row {
+      display: flex;
+      gap: 6px;
+    }
+
+    .filter-row input {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .spark-row {
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(0, 0, 0, 0.2);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+    }
+
+    .spark-bars {
+      display: flex;
+      align-items: flex-end;
+      gap: 2px;
+      height: 22px;
+    }
+
+    .spark-bar {
+      width: 6px;
+      background: rgba(255, 59, 59, 0.7);
+      border-radius: 1px 1px 0 0;
+      min-height: 2px;
+    }
+
+    .feed-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .feed-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      border-radius: 7px;
+      padding: 9px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .feed-card:hover {
+      border-color: var(--border-hi);
+    }
+
+    .card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .badge {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 600;
+      padding: 2px 6px;
+      border-radius: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--bright);
+    }
+
+    .card-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--bright);
+      line-height: 1.4;
+    }
+
+    .card-summary {
+      font-size: 11.5px;
+      color: var(--text);
+      line-height: 1.45;
+    }
+
+    .card-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--dim);
+      flex-wrap: wrap;
+    }
+
+    .card-actions {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      margin-top: 2px;
+    }
+
+    .mini-btn {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 10.5px;
+      padding: 3px 7px;
+      border-radius: 4px;
+    }
+
+    .mini-btn:hover {
+      border-color: var(--accent);
+      color: var(--bright);
+    }
+
+    .mini-btn.saved {
+      background: rgba(52, 211, 153, 0.16);
+      border-color: var(--green);
+      color: var(--green);
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      background: rgba(4, 8, 15, 0.78);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--border-hi);
+      border-radius: 10px;
+      width: 100%;
+      max-width: 620px;
+      max-height: 88vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .modal-head {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 700;
+      color: var(--bright);
+      font-size: 14px;
+    }
+
+    .modal-body {
+      padding: 14px 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .modal-foot {
+      padding: 10px 16px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    .reading-modal {
+      max-width: 760px;
+      border-color: rgba(56,189,248,.42);
+      box-shadow: 0 20px 70px rgba(0,0,0,.58), 0 0 0 1px rgba(56,189,248,.08);
+    }
+    .reading-modal .modal-head {
+      padding: 14px 18px;
+      background: linear-gradient(180deg, #13243b 0%, #0e1a2c 100%);
+    }
+    .reading-modal-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .reading-modal-title .live-dot {
+      flex: 0 0 auto;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 9px var(--accent);
+    }
+    .reading-modal .modal-body { padding: 18px; gap: 12px; }
+    .reading-modal .reading-category { color: var(--accent); }
+    .reading-modal .reading-headline {
+      margin: 0;
+      color: var(--bright);
+      font-size: clamp(20px, 2.5vw, 30px);
+      line-height: 1.2;
+      text-wrap: pretty;
+    }
+    .reading-modal .reading-summary {
+      color: var(--ink-soft);
+      font-size: 14px;
+      line-height: 1.7;
+      white-space: pre-wrap;
+      text-wrap: pretty;
+    }
+    .reading-modal .reading-original {
+      padding: 9px 11px;
+      border-left: 2px solid rgba(148,163,184,.32);
+      color: #8291a6;
+      background: rgba(255,255,255,.025);
+      font-size: 11px;
+      line-height: 1.55;
+      white-space: pre-wrap;
+    }
+    .reading-modal .reading-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px 14px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(148,163,184,.16);
+      color: var(--dim);
+      font: 10px/1.4 var(--mono);
+    }
+    .reading-modal .modal-foot { justify-content: flex-start; flex-wrap: wrap; }
+    .reading-modal .modal-foot .modal-spacer { flex: 1; }
+    .feed-card[data-reading-id] { cursor: pointer; }
+    .feed-card[data-reading-id]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    @media (max-width: 600px) {
+      .reading-modal { max-height: 92vh; }
+      .reading-modal .modal-body { padding: 14px; }
+      .reading-modal .reading-headline { font-size: 21px; }
+      .reading-modal .reading-summary { font-size: 13px; line-height: 1.6; }
+      .reading-modal .modal-foot .modal-spacer { display: none; }
+    }
+
+    .assistant-launcher {
+      position: fixed; right: 18px; bottom: 18px; z-index: 850;
+      border: 1px solid rgba(56,189,248,.6); border-radius: 999px;
+      background: linear-gradient(135deg, #123353, #0b1a2d); color: #dff8ff;
+      box-shadow: 0 10px 30px rgba(0,0,0,.35), 0 0 20px rgba(56,189,248,.14);
+      padding: 10px 14px; font: 700 11px var(--mono); letter-spacing: .3px;
+      cursor: pointer; transition: transform .16s ease, border-color .16s ease;
+    }
+    .assistant-launcher:hover, .assistant-launcher:focus-visible { transform: translateY(-2px); border-color: var(--accent); outline: none; }
+    .assistant-panel {
+      position: fixed; right: 18px; bottom: 72px; z-index: 840;
+      width: min(430px, calc(100vw - 24px)); height: min(650px, calc(100vh - 96px));
+      display: flex; flex-direction: column; overflow: hidden;
+      background: linear-gradient(180deg, #101f34 0%, #091321 100%);
+      border: 1px solid rgba(56,189,248,.4); border-radius: 12px;
+      box-shadow: 0 22px 70px rgba(0,0,0,.55), 0 0 0 1px rgba(56,189,248,.08);
+      opacity: 0; transform: translateY(12px) scale(.98); pointer-events: none;
+      transition: opacity .18s ease, transform .18s ease;
+    }
+    .assistant-panel.open { opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; }
+    .assistant-head { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:13px 14px; border-bottom:1px solid rgba(148,163,184,.18); background:#0b1728; }
+    .assistant-title { color:var(--bright); font-weight:700; font-size:13px; }
+    .assistant-subtitle { margin-top:3px; color:var(--dim); font:9px var(--mono); letter-spacing:.4px; }
+    .assistant-status { color:var(--green); font:9px var(--mono); white-space:nowrap; }
+    .assistant-messages { flex:1; overflow-y:auto; padding:14px; display:flex; flex-direction:column; gap:10px; }
+    .assistant-msg { max-width:92%; padding:9px 11px; border-radius:9px; font-size:12px; line-height:1.55; white-space:pre-wrap; overflow-wrap:anywhere; }
+    .assistant-msg.user { align-self:flex-end; color:#dff8ff; background:rgba(14,116,144,.35); border:1px solid rgba(56,189,248,.28); }
+    .assistant-msg.assistant { align-self:flex-start; color:var(--ink-soft); background:rgba(23,36,58,.9); border:1px solid rgba(148,163,184,.18); }
+    .assistant-msg.system { align-self:stretch; max-width:none; color:var(--dim); background:rgba(255,255,255,.025); border:1px dashed rgba(148,163,184,.2); font-size:10px; }
+    .assistant-composer { display:flex; gap:8px; padding:10px; border-top:1px solid rgba(148,163,184,.18); background:#0b1728; }
+    .assistant-composer textarea { flex:1; min-height:44px; max-height:120px; resize:vertical; }
+    .assistant-send { align-self:flex-end; min-width:72px; }
+    @media (max-width: 600px) {
+      .assistant-launcher { right:10px; bottom:10px; }
+      .assistant-panel { right:10px; bottom:58px; width:calc(100vw - 20px); height:min(70vh, 600px); }
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .field.full {
+      grid-column: 1 / -1;
+    }
+
+    .field label {
+      font-size: 11px;
+      color: var(--dim);
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+
+    .pre-box {
+      background: #070b13;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 12px;
+      font-family: var(--mono);
+      font-size: 12px;
+      white-space: pre-wrap;
+      line-height: 1.5;
+      color: var(--bright);
+      max-height: 55vh;
+      overflow-y: auto;
+    }
+
+    .empty-state {
+      text-align: center;
+      color: var(--dim);
+      font-size: 12.5px;
+      padding: 28px 14px;
+    }
+
+    /* Map Time Filter Bar */
+    .map-time-bar {
+      position: absolute;
+      top: 10px;
+      right: 12px;
+      z-index: 800;
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    /* Analytics & Sitrep Panels */
+    .stat-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+    }
+
+    .stat-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .stat-lbl {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--dim);
+    }
+
+    .stat-num {
+      font-family: var(--mono);
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--bright);
+    }
+
+    .timeline-chart {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+    }
+
+    .tl-bars {
+      display: flex;
+      align-items: flex-end;
+      gap: 4px;
+      height: 92px;
+      padding-top: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .tl-col {
+      flex: 1;
+      display: flex;
+      flex-direction: column-reverse;
+      align-items: stretch;
+      height: 100%;
+      cursor: pointer;
+    }
+
+    .tl-seg {
+      min-height: 0;
+      transition: opacity 0.15s;
+    }
+
+    .tl-col:hover .tl-seg {
+      opacity: 0.8;
+    }
+
+    .tl-axis {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 9.5px;
+      color: var(--dim);
+      margin-top: 4px;
+    }
+
+    .tl-legend {
+      display: flex;
+      gap: 9px;
+      flex-wrap: wrap;
+      margin-top: 7px;
+      font-size: 10.5px;
+      color: var(--dim);
+    }
+
+    .tl-legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .risk-badge {
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      text-transform: uppercase;
+    }
+
+    .risk-critical {
+      background: rgba(255, 59, 59, 0.2);
+      color: #fca5a5;
+      border: 1px solid rgba(255, 59, 59, 0.45);
+    }
+
+    .risk-elevated {
+      background: rgba(255, 107, 26, 0.2);
+      color: #fdba74;
+      border: 1px solid rgba(255, 107, 26, 0.45);
+    }
+
+    .risk-watch {
+      background: rgba(52, 211, 153, 0.14);
+      color: #6ee7b7;
+      border: 1px solid rgba(52, 211, 153, 0.35);
+    }
+
+    .kw-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 8px;
+      border-radius: 5px;
+      font-size: 11px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--bright);
+    }
+
+    .kw-chip.off {
+      opacity: 0.48;
+      text-decoration: line-through;
+    }
+
+    .kw-chip button {
+      background: none;
+      border: none;
+      color: inherit;
+      font-size: 11px;
+      padding: 0;
+    }
+
+    /* Toast Notifications */
+    .toast-wrap {
+      position: fixed;
+      bottom: 16px;
+      right: 16px;
+      z-index: 2000;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      pointer-events: none;
+    }
+
+    .toast {
+      pointer-events: auto;
+      background: #101b2e;
+      color: var(--bright);
+      border: 1px solid var(--border-hi);
+      border-left: 3px solid var(--accent);
+      border-radius: 7px;
+      padding: 9px 13px;
+      font-size: 12px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+      max-width: 320px;
+    }
+
+    .toast.err {
+      border-left-color: var(--airstrike);
+    }
+
+    .toast.ok {
+      border-left-color: var(--green);
+    }
+
+    /* VISUAL SYSTEM PASS — subject-first monitoring */
+    :root {
+      --ink-strong: #f8fafc;
+      --ink-soft: #a8b6c9;
+      --panel-raised: #17243a;
+      --panel-deep: #0a1322;
+      --line-strong: rgba(148, 163, 184, 0.24);
+      --cyan-glow: rgba(56, 189, 248, 0.18);
+    }
+
+    .app-shell { grid-template-rows: auto auto 1fr; }
+    .topbar { height: auto; min-height: 51px; display: flex; padding: 10px 16px; background: linear-gradient(180deg, #101b2d 0%, #0e1624 100%); }
+    .brand-title { letter-spacing: 0.7px; font-size: 15px; }
+    .brand-sub { margin-top: 2px; }
+    .kpi-pill { padding: 6px 10px; border-radius: 8px; background: rgba(23,36,58,.88); }
+    .kpi-pill .val { font-size: 14px; }
+    .subject-rail {
+      display: inline-flex; width: 100%; box-sizing: border-box; align-items: stretch; gap: 8px;
+      height: 45px; padding: 0 14px; background: #0a1322; border-bottom: 1px solid var(--line-strong);
+      overflow-x: auto; overflow-y: hidden;
+    }
+    .subject-card {
+      flex: 1 0 150px; min-width: 150px; height: 45px; box-sizing: border-box;
+      display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 4px 8px;
+      background: linear-gradient(145deg, rgba(23,36,58,.96), rgba(14,22,36,.96));
+      border: 1px solid var(--line-strong); border-radius: 9px; text-align: left; color: var(--text);
+      transition: transform .16s ease, border-color .16s ease, background .16s ease;
+    }
+    .subject-card:hover, .subject-card:focus-visible { transform: translateY(-1px); border-color: var(--accent); background: linear-gradient(145deg, #1b3150, #13243b); outline: none; }
+    .subject-card-top { display: flex; align-items: center; gap: 6px; font-size: 8px; font-weight: 700; text-transform: uppercase; letter-spacing: .65px; color: var(--ink-soft); }
+    .subject-card-top .kpi-dot { width: 7px; height: 7px; box-shadow: 0 0 8px currentColor; }
+    .subject-card-value { display: flex; align-items: baseline; gap: 6px; font-family: var(--mono); }
+    .subject-card-value strong { color: var(--ink-strong); font-size: 17px; line-height: 1; }
+    .subject-card-value span { color: var(--dim); font-size: 8px; }
+    .subject-card-foot { display: flex; justify-content: space-between; gap: 6px; color: var(--dim); font-family: var(--mono); font-size: 7px; line-height: 1; white-space: nowrap; }
+    .subject-status { color: var(--green); }
+    .subject-status.warn { color: #fbbf24; }
+    .workspace { grid-template-columns: 286px minmax(420px, 1fr) 432px; }
+    .left-sidebar { padding: 14px; background: linear-gradient(180deg, #101b2d 0%, #0e1624 100%); }
+    .right-panel { background: #0d1727; min-width: 0; }
+    .map-wrap { border-left: 1px solid rgba(56,189,248,.12); border-right: 1px solid rgba(56,189,248,.12); }
+    .map-overlay-bar { top: 14px; left: 60px; }
+    .map-chip { padding: 6px 10px; border-radius: 8px; background: rgba(10,19,34,.9); }
+    .tabs { background: #0a1322; }
+    .tab-btn { padding: 11px 8px; font-size: 11px; }
+    .filter-bar { padding: 11px; background: #101b2d; }
+    .feed-list { padding: 12px; gap: 11px; }
+    .feed-card { padding: 12px 13px; border-radius: 9px; background: linear-gradient(145deg, rgba(23,36,58,.96), rgba(16,27,45,.96)); box-shadow: 0 5px 16px rgba(0,0,0,.12); }
+    .feed-card:hover { transform: translateY(-1px); box-shadow: 0 8px 22px rgba(0,0,0,.2); }
+    .card-title { font-size: 14px; line-height: 1.5; color: var(--ink-strong); }
+    .card-summary { color: var(--ink-soft); line-height: 1.58; }
+    .card-meta { color: #7d8ca1; }
+    .translation-label { display:inline-block; margin-left:6px; padding:2px 5px; border:1px solid rgba(45,212,191,.35); border-radius:4px; color:#5eead4; font-size:9px; font-family:var(--mono); vertical-align:middle; }
+    .original-text { margin-top:4px; padding-left:8px; border-left:2px solid rgba(148,163,184,.2); color:#8291a6; font-size:10.5px; line-height:1.4; }
+    .translate-toggle.active { color:#99f6e4; border-color:rgba(45,212,191,.5); background:rgba(45,212,191,.1); }
+    .translation-pending { color:#fbbf24; font-size:10px; font-family:var(--mono); }
+    @media (max-width: 1180px) {
+      .subject-rail { height: 45px; }
+      .workspace { grid-template-columns: 240px minmax(360px, 1fr) 380px; }
+      .topbar { height: auto; min-height: 51px; display: flex; }
+    }
+    @media (max-width: 900px) {
+      .app-shell { grid-template-rows: auto auto minmax(0, 1fr); }
+      .topbar { height: auto; min-height: 51px; padding: 10px; align-items: flex-start; }
+      .brand { flex: 1 1 220px; min-width: 0; }
+      .brand-title { font-size: 13px; }
+      .brand-sub { font-size: 10px; white-space: normal; }
+      .kpi-strip { order: 3; flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
+      .top-actions { order: 2; flex: 1 1 100%; min-width: 0; max-width: 100%; justify-content: flex-start; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
+      .subject-rail { height: 45px; padding-inline: 10px; }
+      .subject-card { flex-basis: 155px; min-width: 155px; height: 45px; }
+      .workspace { grid-template-columns: 1fr; grid-template-rows: minmax(300px, 46vh) minmax(0, 1fr); overflow: auto; }
+      .map-wrap { border-left: 0; border-right: 0; }
+      .left-sidebar { display: none; }
+      .left-sidebar.open { display: flex; top: 0; bottom: auto; width: min(88vw, 320px); height: auto; max-height: calc(100vh - 24px); align-self: flex-start; }
+      .right-panel { min-height: 54vh; border-left: 0; }
+      .tabs { position: sticky; top: 0; z-index: 3; }
+      .filter-bar { padding: 12px 10px; }
+      .filter-row { min-width: 0; flex-wrap: wrap; }
+      .filter-row select { min-width: 0; }
+      #catFilter, #stateFilter { flex: 1 1 100% !important; }
+      .feed-list { padding: 14px 10px 24px; gap: 12px; }
+      .feed-card { padding: 13px 14px; gap: 8px; }
+      .card-title { font-size: 15px; line-height: 1.55; }
+      .card-summary { font-size: 13px; line-height: 1.65; }
+      .original-text { font-size: 11.5px; line-height: 1.55; }
+    }
+
+    .telemetry-strip { display:flex; align-items:center; gap:10px; padding:7px 14px; background:#08111e; border-bottom:1px solid var(--border); overflow-x:auto; white-space:nowrap; }
+    .telemetry-summary { font-size:10px; font-family:var(--mono); color:var(--dim); margin-right:auto; }
+    .telemetry-summary strong { color:var(--bright); }
+    .alert-chip, .source-chip { display:inline-flex; align-items:center; gap:5px; border:1px solid var(--border); border-radius:999px; padding:4px 8px; font-size:10px; font-family:var(--mono); color:var(--text); background:rgba(255,255,255,.035); }
+    .alert-chip.critical { color:#fecaca; border-color:rgba(255,59,59,.45); background:rgba(255,59,59,.12); }
+    .alert-chip.watch { color:#fde68a; border-color:rgba(245,158,11,.45); background:rgba(245,158,11,.1); }
+    .alert-chip.muted { color:var(--dim); }
+    .source-chip.ok { color:#86efac; }
+    .source-chip.stale, .source-chip.degraded, .source-chip.error { color:#fbbf24; }
+    .source-chip .dot { width:6px; height:6px; border-radius:50%; background:currentColor; }
+    @media (max-width:900px) { .telemetry-strip { padding:7px 10px; } .telemetry-summary { min-width:180px; } }
+
+    /* FRONTEND REFINEMENT — keep the map primary, make reading and sync actions unmistakable */
+    .topbar {
+      min-height: 44px;
+      padding: 9px 12px 0;
+      gap: 10px;
+    }
+    .brand-title { font-size: 14px; letter-spacing: .55px; }
+    .brand-sub { font-size: 9px; }
+    .top-actions { gap: 6px; }
+    .top-actions .btn { min-height: 30px; padding: 5px 9px; }
+    #sidebarToggleBtn { display: inline-flex; }
+    .spread-select {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 30px;
+      padding: 3px 7px 3px 9px;
+      border: 1px solid rgba(56,189,248,.28);
+      border-radius: 7px;
+      color: #8fa8c2;
+      background: rgba(8,17,30,.78);
+      font: 9px var(--mono);
+      text-transform: uppercase;
+      letter-spacing: .45px;
+      white-space: nowrap;
+    }
+    .spread-select select {
+      min-width: 136px;
+      max-width: 170px;
+      border: 0;
+      padding: 2px 18px 2px 2px;
+      color: var(--bright);
+      background: transparent;
+      font: 10px var(--mono);
+      text-transform: none;
+      outline: none;
+    }
+    #refreshBtn {
+      min-width: 86px;
+      border-color: rgba(56,189,248,.72);
+      background: linear-gradient(180deg, #1684b5 0%, #0c638b 100%);
+      box-shadow: 0 0 0 1px rgba(56,189,248,.14), 0 4px 14px rgba(14,116,144,.3);
+      font-weight: 800;
+      letter-spacing: .6px;
+      text-transform: uppercase;
+    }
+    #refreshBtn:hover, #refreshBtn:focus-visible {
+      background: linear-gradient(180deg, #20a1d2 0%, #0e739f 100%);
+      box-shadow: 0 0 0 2px rgba(56,189,248,.2), 0 6px 18px rgba(14,116,144,.38);
+    }
+    #refreshBtn.is-syncing { opacity: .72; cursor: wait; }
+
+    .workspace {
+      position: relative;
+      grid-template-columns: minmax(420px, 1fr) 468px;
+    }
+    .left-sidebar {
+      display: none;
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 286px;
+      z-index: 20;
+      box-shadow: 12px 0 30px rgba(0,0,0,.48);
+    }
+    .left-sidebar.open { display: flex; }
+    .left-sidebar .telemetry-strip {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 8px;
+      padding: 10px;
+      margin: -14px -14px 0;
+      border-bottom: 1px solid rgba(56,189,248,.2);
+      border-top: 1px solid rgba(148,163,184,.12);
+      overflow: hidden;
+      white-space: normal;
+      background: #08111e;
+    }
+    .left-sidebar .telemetry-summary {
+      min-width: 0;
+      margin: 0;
+      line-height: 1.45;
+    }
+    .left-sidebar #alertChips,
+    .left-sidebar #sourceChips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .left-sidebar .alert-chip,
+    .left-sidebar .source-chip {
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-size: 9px;
+    }
+    .right-panel {
+      position: relative;
+      z-index: 2;
+      border-left: 1px solid rgba(56,189,248,.24);
+      box-shadow: -10px 0 26px rgba(0,0,0,.12);
+      background: linear-gradient(180deg, #101c30 0%, #0b1525 100%);
+    }
+    .reading-kicker {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 28px;
+      padding: 7px 12px 5px;
+      color: #86a4be;
+      background: #08111e;
+      border-bottom: 1px solid rgba(148,163,184,.16);
+      font: 9px var(--mono);
+      letter-spacing: .9px;
+      text-transform: uppercase;
+    }
+    .reading-kicker strong { color: #dcecff; font-weight: 700; }
+    .reading-kicker .live-mark { color: var(--green); }
+    .right-panel .tabs { border-bottom: 1px solid rgba(56,189,248,.26); }
+    .right-panel .feed-list { background: rgba(6,14,26,.28); }
+    .right-panel .feed-card { border-color: rgba(148,163,184,.2); }
+
+    @media (max-width: 1180px) {
+      .workspace { grid-template-columns: minmax(360px, 1fr) 400px; }
+      .left-sidebar { width: 260px; }
+    }
+    @media (max-width: 900px) {
+      .topbar { padding: 9px 10px 0; }
+      .spread-select { order: -2; gap: 0; font-size: 0; }
+      .spread-select select { min-width: 150px; }
+      #refreshBtn { order: -1; }
+      .workspace { grid-template-columns: 1fr; grid-template-rows: minmax(270px, 38vh) minmax(0, 1fr); }
+      .left-sidebar { position: absolute; inset: 0 auto auto 0; width: min(88vw, 320px); height: auto; max-height: calc(100vh - 24px); }
+      .right-panel { border-left: 0; box-shadow: none; }
+      .reading-kicker { min-height: 30px; padding-inline: 10px; }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="app-shell">
+    <!-- TOP COMMAND BAR -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-dot"></div>
+        <div>
+          <div class="brand-title">MYANMAR CONFLICT &amp; OSINT MONITOR</div>
+          <div class="brand-sub">Powered by world-intel-mcp • EN + MY OSINT • Tactical Map</div>
+        </div>
+      </div>
+
+      <div class="kpi-strip">
+        <button class="kpi-pill" onclick="switchTab('airstrike')"><span class="kpi-dot"
+            style="background:var(--airstrike)"></span><span>Airstrikes</span><span class="val"
+            id="kpi-air">-</span></button>
+        <button class="kpi-pill" onclick="switchTab('village_arson')"><span class="kpi-dot"
+            style="background:var(--arson)"></span><span>Village Arson</span><span class="val"
+            id="kpi-arson">-</span></button>
+        <button class="kpi-pill" onclick="switchTab('all', 'military_column')"><span class="kpi-dot"
+            style="background:var(--column)"></span><span>Troop/Clash</span><span class="val"
+            id="kpi-col">-</span></button>
+        <button class="kpi-pill" onclick="switchTab('all', 'artillery_drone')"><span class="kpi-dot"
+            style="background:var(--artillery)"></span><span>Artillery/Drone</span><span class="val"
+            id="kpi-art">-</span></button>
+        <button class="kpi-pill" onclick="toggleLayer('firms')"><span class="kpi-dot"
+            style="background:#fb7185"></span><span>FIRMS Fires</span><span class="val" id="kpi-firms">-</span></button>
+        <button class="kpi-pill" onclick="toggleLayer('flights')"><span class="kpi-dot"
+            style="background:#38bdf8"></span><span>Mil Flights</span><span class="val"
+            id="kpi-flights">-</span></button>
+        <button class="kpi-pill" onclick="switchTab('manual')"><span class="kpi-dot"
+            style="background:var(--green)"></span><span>My Logs</span><span class="val" id="kpi-logs">-</span></button>
+      </div>
+
+      <div class="top-actions">
+        <button class="btn" id="sidebarToggleBtn" onclick="toggleSidebar()" aria-controls="layersPanel" aria-expanded="false">Layers &amp; States</button>
+        <label class="spread-select" for="spreadCategorySelect">Current spread
+          <select id="spreadCategorySelect" onchange="selectCurrentSpread(this.value)" aria-label="Current spreading categories">
+            <option value="all">All categories</option>
+            <option value="airstrike">Airstrikes &amp; aerial attacks</option>
+            <option value="village_arson">Village arson / scorched earth</option>
+            <option value="military_column">Ground movement / clashes</option>
+            <option value="artillery_drone">Indirect fire / drones</option>
+            <option value="humanitarian">Displacement / blackouts</option>
+          </select>
+        </label>
+        <button class="btn btn-danger" onclick="openIncidentModal()">+ Log Incident</button>
+        <button class="btn" onclick="openAoiModal()">Watch Zones</button>
+        <button class="btn" onclick="openBriefModal()">Situation Brief</button>
+        <button class="btn btn-primary" onclick="toggleAssistant(true)" aria-controls="assistantPanel">AI Assistant</button>
+        <button class="btn" onclick="downloadEventsCsv()" title="Export filtered map events as CSV">Export CSV</button>
+        <button class="btn" onclick="openSettingsModal()">Settings &amp; Sources</button>
+        <button class="btn btn-primary" onclick="refreshSnapshot(true)" id="refreshBtn" aria-live="polite">Refresh</button>
+        <div class="status-badge"><span class="conn-dot" id="connDot"></span><span id="lastSync">SYNCING…</span></div>
+      </div>
+    </header>
+
+
+    <section class="subject-rail" aria-label="Monitoring subjects">
+      <button class="subject-card" onclick="switchTab('airstrike')" aria-label="View airstrike monitoring">
+        <div class="subject-card-top"><span class="kpi-dot" style="background:var(--airstrike)"></span>Air activity</div>
+        <div class="subject-card-value"><strong id="subject-air">—</strong><span>reports</span></div>
+        <div class="subject-card-foot"><span>Airstrikes &amp; jets</span><span class="subject-status" id="subject-air-status">LIVE</span></div>
+      </button>
+      <button class="subject-card" onclick="switchTab('village_arson')" aria-label="View village arson monitoring">
+        <div class="subject-card-top"><span class="kpi-dot" style="background:var(--arson)"></span>Scorched earth</div>
+        <div class="subject-card-value"><strong id="subject-arson">—</strong><span>reports</span></div>
+        <div class="subject-card-foot"><span>Arson &amp; fires</span><span class="subject-status" id="subject-arson-status">LIVE</span></div>
+      </button>
+      <button class="subject-card" onclick="switchTab('all', 'military_column')" aria-label="View troop movement monitoring">
+        <div class="subject-card-top"><span class="kpi-dot" style="background:var(--column)"></span>Ground movement</div>
+        <div class="subject-card-value"><strong id="subject-column">—</strong><span>reports</span></div>
+        <div class="subject-card-foot"><span>Troops &amp; clashes</span><span class="subject-status" id="subject-column-status">LIVE</span></div>
+      </button>
+      <button class="subject-card" onclick="switchTab('all', 'artillery_drone')" aria-label="View artillery and drone monitoring">
+        <div class="subject-card-top"><span class="kpi-dot" style="background:var(--artillery)"></span>Indirect fire</div>
+        <div class="subject-card-value"><strong id="subject-art">—</strong><span>reports</span></div>
+        <div class="subject-card-foot"><span>Artillery &amp; drones</span><span class="subject-status" id="subject-art-status">LIVE</span></div>
+      </button>
+      <button class="subject-card" onclick="toggleLayer('convergence')" aria-label="View convergence hotspots">
+        <div class="subject-card-top"><span class="kpi-dot" style="background:#f59e0b"></span>Convergence</div>
+        <div class="subject-card-value"><strong id="subject-convergence">—</strong><span>hotspots</span></div>
+        <div class="subject-card-foot"><span>Multi-domain signal</span><span class="subject-status warn" id="subject-convergence-status">WATCH</span></div>
+      </button>
+      <button class="subject-card" onclick="switchTab('infra')" aria-label="View humanitarian impact monitoring">
+        <div class="subject-card-top"><span class="kpi-dot" style="background:var(--humanitarian)"></span>Human impact</div>
+        <div class="subject-card-value"><strong id="subject-humanitarian">—</strong><span>signals</span></div>
+        <div class="subject-card-foot"><span>Displacement &amp; outages</span><span class="subject-status" id="subject-humanitarian-status">TRACKED</span></div>
+      </button>
+    </section>
+
+
+    <!-- MAIN 3-PANE WORKSPACE -->
+    <main class="workspace">
+      <!-- LEFT SIDEBAR -->
+      <aside class="left-sidebar" id="layersPanel">
+        <section class="telemetry-strip" aria-label="Live alert and source telemetry">
+          <div class="telemetry-summary" id="telemetrySummary">Telemetry initializing…</div>
+          <div id="alertChips"></div>
+          <div id="sourceChips"></div>
+        </section>
+        <div>
+          <div class="sec-title"><span>Map Layers</span></div>
+          <div id="layerList"></div>
+        </div>
+
+        <div>
+          <div class="sec-title">
+            <span>Active States / Regions</span>
+            <button class="mini-btn" onclick="clearStateFilter()">All</button>
+          </div>
+          <div id="stateBreakdown" style="display:flex;flex-direction:column;gap:4px;"></div>
+        </div>
+
+        <div>
+          <div class="sec-title"><span>Humanitarian &amp; Infra</span></div>
+          <div class="info-card" id="infraCard">
+            <div class="empty-state" style="padding:10px;">Loading UNHCR / HDX / Infra…</div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- CENTER TACTICAL MAP -->
+      <section class="map-wrap">
+        <div class="map-overlay-bar">
+          <button class="map-chip" onclick="resetMapView()">Myanmar Overview</button>
+          <button class="map-chip" onclick="focusRegion(22.35, 95.20, 8)">Sagaing</button>
+          <button class="map-chip" onclick="focusRegion(20.35, 93.10, 8)">Rakhine</button>
+          <button class="map-chip" onclick="focusRegion(22.90, 97.60, 8)">N. Shan</button>
+          <button class="map-chip" onclick="focusRegion(19.55, 97.20, 9)">Karenni</button>
+          <button class="map-chip" onclick="focusRegion(16.65, 98.35, 9)">Kayin</button>
+        </div>
+        <div class="map-time-bar">
+          <select id="basemapSelect" class="map-chip" onchange="setBasemap(this.value)" title="Switch map tile style"
+            style="padding:4px 7px;">
+            <option value="dark">Dark Tactical</option>
+            <option value="esri_dark">Esri Dark</option>
+            <option value="osm">OSM Standard</option>
+            <option value="topo">Terrain</option>
+            <option value="sat">Satellite</option>
+          </select>
+          <button class="map-chip active" data-win="all" onclick="setMapWindow('all')">All</button>
+          <button class="map-chip" data-win="24h" onclick="setMapWindow('24h')">24h</button>
+          <button class="map-chip" data-win="72h" onclick="setMapWindow('72h')">72h</button>
+          <button class="map-chip" data-win="7d" onclick="setMapWindow('7d')">7d</button>
+          <button class="map-chip" data-win="30d" onclick="setMapWindow('30d')">30d</button>
+        </div>
+        <div class="pick-banner" id="pickBanner">Click anywhere on the Myanmar map to set coordinates… (Esc to cancel)
+        </div>
+        <div id="map"></div>
+      </section>
+
+      <!-- RIGHT OSINT FEED & WORKBENCH -->
+      <section class="right-panel">
+        <div class="reading-kicker"><span><strong>Live reading</strong> · Myanmar intelligence feed</span><span class="live-mark">● monitored</span></div>
+        <div class="tabs">
+          <button class="tab-btn active" data-tab="all" onclick="switchTab('all')">All Feed</button>
+          <button class="tab-btn" data-tab="airstrike" onclick="switchTab('airstrike')">Airstrikes</button>
+          <button class="tab-btn" data-tab="village_arson" onclick="switchTab('village_arson')">Arson</button>
+          <button class="tab-btn" data-tab="analytics" onclick="switchTab('analytics')">Analytics</button>
+          <button class="tab-btn" data-tab="entity_graph" onclick="switchTab('entity_graph')">Entity Graph</button>
+          <button class="tab-btn" data-tab="infra" onclick="switchTab('infra')">Zones &amp; Infra</button>
+          <button class="tab-btn" data-tab="xosint" onclick="switchTab('xosint')">X / OSINT</button>
+          <button class="tab-btn" data-tab="manual" onclick="switchTab('manual')">My Logs</button>
+          <button class="tab-btn" data-tab="bookmarks" onclick="switchTab('bookmarks')">Saved</button>
+        </div>
+
+        <div class="filter-bar">
+          <div class="filter-row">
+            <input type="text" id="searchInput" placeholder="Search township, actor, English or မြန်မာ…"
+              oninput="renderFeed()" />
+            <select id="langFilter" onchange="renderFeed()" style="width:74px;">
+              <option value="all">ALL</option>
+              <option value="en">EN</option>
+              <option value="my">MY</option>
+            </select>
+            <button class="mini-btn translate-toggle active" id="translateToggle" onclick="toggleAutoTranslate()" title="Automatically translate non-Burmese feed cards">မြန်မာ: ON</button>
+          </div>
+          <div class="filter-row">
+            <select id="catFilter" onchange="syncCurrentSpread(this.value); renderFeed()" style="flex:1;">
+              <option value="all">All Categories</option>
+              <option value="airstrike">Airstrikes &amp; Aerial Attacks</option>
+              <option value="village_arson">Village Arson / Scorched Earth</option>
+              <option value="military_column">Troop Columns / Clashes</option>
+              <option value="artillery_drone">Artillery / Shelling / Drone</option>
+              <option value="humanitarian">Displacement / Blackouts</option>
+              <option value="politics_affairs">Current Affairs / Diplomacy</option>
+            </select>
+            <select id="stateFilter" onchange="renderFeed()" style="flex:1;">
+              <option value="all">All States/Regions</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="spark-row" id="gdeltSparkRow">
+          <span style="color:var(--dim);">GDELT 14d Myanmar Media Volume</span>
+          <div class="spark-bars" id="gdeltSparkBars"></div>
+        </div>
+
+        <div class="feed-list" id="feedList">
+          <div class="empty-state">Fetching Myanmar intelligence feeds, GDELT, UNHCR, and geospatial events…</div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL: NEWS READING VIEW -->
+  <div class="modal-backdrop" id="readingModal" role="presentation" aria-hidden="true" onclick="if(event.target === this) closeReadingModal()">
+    <div class="modal reading-modal" role="dialog" aria-modal="true" aria-labelledby="readingModalTitle">
+      <div class="modal-head">
+        <div class="reading-modal-title"><span class="live-dot"></span><span id="readingModalTitle">News reading view</span></div>
+        <button class="mini-btn" id="readingModalClose" onclick="closeReadingModal()">Close</button>
+      </div>
+      <div class="modal-body" id="readingModalBody">
+        <div class="empty-state">Select a news item to read it here.</div>
+      </div>
+      <div class="modal-foot" id="readingModalFoot"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: LOG PERSONAL INCIDENT -->
+  <div class="modal-backdrop" id="incidentModal">
+    <div class="modal">
+      <div class="modal-head">
+        <span id="incModalTitle">Log Personal OSINT Incident (Airstrike / Arson / Troops)</span>
+        <button class="mini-btn" onclick="closeModal('incidentModal')">Close</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="field full">
+            <label>Headline / Incident Summary *</label>
+            <input id="incTitle" placeholder="e.g., Junta Yak-130 bombed Yinmabin village monastery; 22 homes burned" />
+          </div>
+          <div class="field">
+            <label>Category</label>
+            <select id="incCategory">
+              <option value="airstrike">Airstrike &amp; Aerial Attack</option>
+              <option value="village_arson">Village Arson / Scorched Earth</option>
+              <option value="military_column">Troop Column / Ground Clash</option>
+              <option value="artillery_drone">Artillery / Shelling / Drone</option>
+              <option value="humanitarian">Humanitarian / Displacement / Blackout</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Event Date</label>
+            <input id="incDate" type="date" />
+          </div>
+          <div class="field">
+            <label>Township (Auto-fills Coordinates)</label>
+            <input id="incTownship" list="townshipDatalist" placeholder="Type township e.g. Depayin"
+              oninput="onTownshipPick()" />
+            <datalist id="townshipDatalist"></datalist>
+          </div>
+          <div class="field">
+            <label>State / Region</label>
+            <input id="incState" placeholder="e.g. Sagaing" />
+          </div>
+          <div class="field">
+            <label>Latitude</label>
+            <input id="incLat" type="number" step="0.0001" placeholder="22.69" />
+          </div>
+          <div class="field">
+            <label>Longitude</label>
+            <input id="incLon" type="number" step="0.0001" placeholder="95.32" />
+          </div>
+          <div class="field full">
+            <button class="btn" type="button" onclick="startMapPick('incident')">Pick Exact Location on Map</button>
+          </div>
+          <div class="field">
+            <label>Houses Burned (est.)</label>
+            <input id="incBurned" type="number" min="0" value="0" />
+          </div>
+          <div class="field">
+            <label>Reported Casualties (est.)</label>
+            <input id="incCasualties" type="number" min="0" value="0" />
+          </div>
+          <div class="field full">
+            <label>Source URL (Telegram / News / Facebook)</label>
+            <input id="incUrl" placeholder="https://..." />
+          </div>
+          <div class="field full">
+            <label>Analyst Notes / Details</label>
+            <textarea id="incNote" rows="3"
+              placeholder="Unit involved, aircraft type, village name, verification status…"></textarea>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" onclick="closeModal('incidentModal')">Cancel</button>
+        <button class="btn btn-danger" id="incSubmitBtn" onclick="submitIncident()">Save Incident to Local DB</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: BOOKMARK / ANALYST NOTE -->
+  <div class="modal-backdrop" id="bookmarkModal">
+    <div class="modal" style="max-width:500px;">
+      <div class="modal-head">
+        <span>Save Report &amp; Analyst Note</span>
+        <button class="mini-btn" onclick="closeModal('bookmarkModal')">Close</button>
+      </div>
+      <div class="modal-body">
+        <div id="bmPreviewTitle" style="font-size:13px;font-weight:600;color:var(--bright);"></div>
+        <div id="bmPreviewMeta" style="font-size:11px;color:var(--dim);font-family:var(--mono);"></div>
+        <div class="field">
+          <label>Personal Analyst Note</label>
+          <textarea id="bmNoteInput" rows="3"
+            placeholder="Cross-verification, unit ID, coordinates, follow-up…"></textarea>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" onclick="closeModal('bookmarkModal')">Cancel</button>
+        <button class="btn btn-primary" onclick="submitBookmark()">Save Bookmark</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: WATCH ZONES (AOIs) -->
+  <div class="modal-backdrop" id="aoiModal">
+    <div class="modal">
+      <div class="modal-head">
+        <span>Myanmar Watch Zones (world-intel-mcp AOIs)</span>
+        <button class="mini-btn" onclick="closeModal('aoiModal')">Close</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="field">
+            <label>Watch Zone Name</label>
+            <input id="aoiName" placeholder="e.g. pale-village-belt" />
+          </div>
+          <div class="field">
+            <label>Radius (km)</label>
+            <input id="aoiRadius" type="number" min="5" max="500" value="45" />
+          </div>
+          <div class="field">
+            <label>Center Lat</label>
+            <input id="aoiLat" type="number" step="0.0001" placeholder="21.93" />
+          </div>
+          <div class="field">
+            <label>Center Lon</label>
+            <input id="aoiLon" type="number" step="0.0001" placeholder="94.88" />
+          </div>
+          <div class="field full" style="flex-direction:row;gap:8px;">
+            <button class="btn" type="button" onclick="startMapPick('aoi')">Pick Center on Map</button>
+            <button class="btn btn-primary" type="button" onclick="createAoi()">Add Watch Zone</button>
+            <button class="btn" type="button" onclick="seedDefaultAois()">Restore Defaults</button>
+          </div>
+        </div>
+        <div class="sec-title" style="margin-top:6px;"><span>Defined Watch Zones</span></div>
+        <div id="aoiList" style="display:flex;flex-direction:column;gap:6px;"></div>
+        <div id="aoiBriefOut" style="display:none;">
+          <div class="sec-title"><span>AOI Cited Brief</span></div>
+          <div class="pre-box" id="aoiBriefText"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: SITUATION BRIEF -->
+  <div class="modal-backdrop" id="briefModal">
+    <div class="modal" style="max-width:740px;">
+      <div class="modal-head">
+        <span>Myanmar Situation Brief (Markdown)</span>
+        <button class="mini-btn" onclick="closeModal('briefModal')">Close</button>
+      </div>
+      <div class="modal-body">
+        <div class="pre-box" id="briefContent">Generating brief…</div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" onclick="copyBrief()">Copy Markdown</button>
+        <a class="btn btn-primary" href="/api/brief" download="myanmar-situation-brief.md">Download .md</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: SETTINGS & SOURCES -->
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="modal" style="max-width:680px;">
+      <div class="modal-head">
+        <span>Sources, Watchlist Keywords &amp; Optional Free API Keys</span>
+        <button class="mini-btn" onclick="closeModal('settingsModal')">Close</button>
+      </div>
+      <div class="modal-body">
+        <div>
+          <div class="sec-title"><span>Optional Free API Keys (Saved Locally to .env)</span></div>
+          <div style="font-size:11.5px;color:var(--dim);margin-bottom:8px;">
+            RSS feeds, GDELT, UNHCR, HDX, OpenSky/adsb.lol, and USGS work with zero keys.
+            Adding free keys unlocks NASA FIRMS satellite fire/arson detection and ACLED/UCDP verified conflict tables.
+          </div>
+          <div class="form-grid">
+            <div class="field full">
+              <label>NASA FIRMS API Key <span id="st-firms"></span></label>
+              <input id="keyFirms" type="password" placeholder="Leave blank to keep existing" />
+            </div>
+            <div class="field">
+              <label>ACLED Email <span id="st-acled"></span></label>
+              <input id="keyAcledEmail" placeholder="registered@email.com" />
+            </div>
+            <div class="field">
+              <label>ACLED Password</label>
+              <input id="keyAcledPass" type="password" placeholder="Leave blank to keep existing" />
+            </div>
+            <div class="field full">
+              <label>UCDP Access Token <span id="st-ucdp"></span></label>
+              <input id="keyUcdp" type="password" placeholder="Leave blank to keep existing" />
+            </div>
+          </div>
+          <div style="margin-top:8px;">
+            <button class="btn btn-primary" onclick="saveApiKeys()">Save Keys &amp; Refresh</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="sec-title"><span>Alert Watchlist Keywords (English &amp; မြန်မာ)</span></div>
+          <div class="filter-row" style="margin-bottom:8px;">
+            <input id="newKwInput" placeholder="Add keyword e.g. Depayin or ပါရာမိုတာ" />
+            <select id="newKwCategory" style="width:125px;">
+              <option value="custom">Custom</option>
+              <option value="airstrike">Airstrike</option>
+              <option value="village_arson">Village Arson</option>
+              <option value="military_column">Troop Column</option>
+              <option value="humanitarian">Humanitarian</option>
+            </select>
+            <button class="btn btn-primary" onclick="addKeyword()">Add</button>
+          </div>
+          <div id="kwChips" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+        </div>
+
+        <div>
+          <div class="sec-title"><span>Custom RSS Feeds</span></div>
+          <div class="filter-row" style="margin-bottom:8px;">
+            <input id="newFeedName" placeholder="Feed Name" style="max-width:140px;" />
+            <input id="newFeedUrl" placeholder="https://.../feed" />
+            <select id="newFeedLang" style="width:70px;">
+              <option value="en">EN</option>
+              <option value="my">MY</option>
+            </select>
+            <button class="btn btn-primary" onclick="addCustomFeed()">Add</button>
+          </div>
+          <div id="customFeedList" style="display:flex;flex-direction:column;gap:5px;"></div>
+        </div>
+
+        <div>
+          <div class="sec-title"><span>Configured Source Catalog</span></div>
+          <div id="sourceCatalog" style="display:flex;flex-direction:column;gap:5px;margin-bottom:8px;"></div>
+        </div>
+
+        <div>
+          <div class="sec-title"><span>Live Source Health</span></div>
+          <div class="pre-box" id="sourceHealthBox" style="max-height:160px;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <section class="assistant-panel" id="assistantPanel" aria-label="Myanmar Conflict Monitor AI Assistant" aria-hidden="true">
+    <div class="assistant-head">
+      <div>
+        <div class="assistant-title">Myanmar Monitor AI Assistant</div>
+        <div class="assistant-subtitle">GEMINI 3.8 FLASH · CURRENT FEED CONTEXT</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span class="assistant-status" id="assistantStatus">READY</span>
+        <button class="mini-btn" onclick="toggleAssistant(false)" aria-label="Close AI assistant">Close</button>
+      </div>
+    </div>
+    <div class="assistant-messages" id="assistantMessages" aria-live="polite">
+      <div class="assistant-msg system">Ask about the current feed, alert categories, source health, or what changed. Answers use the latest dashboard snapshot and should be independently verified.</div>
+    </div>
+    <form class="assistant-composer" onsubmit="sendAssistantMessage(event)">
+      <textarea id="assistantInput" maxlength="2000" placeholder="Ask an analyst question…" aria-label="Ask the AI assistant" required></textarea>
+      <button class="btn btn-primary assistant-send" id="assistantSendBtn" type="submit">Send</button>
+    </form>
+  </section>
+  <button class="assistant-launcher" id="assistantLauncher" onclick="toggleAssistant(true)" aria-controls="assistantPanel" aria-expanded="false">Ask AI</button>
+
+  <div class="toast-wrap" id="toastWrap"></div>
+
+  <script>
+    // ---------------------------------------------------------------------------
+    // State & Helpers
+    // ---------------------------------------------------------------------------
+    let snapshot = null;
+    let gazetteer = null;
+    let activeTab = 'all';
+    let selectedState = 'all';
+    let mapWindow = 'all';
+    let mapPickMode = null; // 'incident' | 'aoi' | null
+    let editingIncidentId = null;
+    let pendingBookmarkItemId = null;
+    let readingItemId = null;
+    let markerById = {};
+    let autoTranslate = localStorage.getItem('mm-auto-translate') !== 'off';
+    const translationCache = new Map();
+    const translationPending = new Set();
+    const translationFailed = new Set();
+    let translationFailureToastShown = false;
+    const assistantHistory = [];
+    let assistantBusy = false;
+
+    const LAYER_CONFIG = [
+      { id: 'airstrike', label: 'Airstrikes & Jets', color: '#FF3B3B', on: true },
+      { id: 'village_arson', label: 'Village Arson / Fire', color: '#FF6B1A', on: true },
+      { id: 'military_column', label: 'Troop Columns / Clashes', color: '#F0B840', on: true },
+      { id: 'artillery_drone', label: 'Artillery / Drones', color: '#A78BFA', on: true },
+      { id: 'humanitarian', label: 'Displacement / Outages', color: '#2DD4BF', on: true },
+      { id: 'firms', label: 'NASA FIRMS Hotspots', color: '#FB7185', on: true },
+      { id: 'convergence', label: 'Convergence Hotspots', color: '#F59E0B', on: true },
+      { id: 'earthquakes', label: 'Earthquakes (USGS)', color: '#22D3EE', on: true },
+      { id: 'installations', label: 'Airbases & Command HQs', color: '#38BDF8', on: true },
+      { id: 'flights', label: 'Regional Mil Flights', color: '#60A5FA', on: true },
+      { id: 'aois', label: 'Watch Zones (AOIs)', color: '#34D399', on: true },
+    ];
+
+    function toast(msg, kind = 'info') {
+      const wrap = document.getElementById('toastWrap');
+      const el = document.createElement('div');
+      el.className = `toast ${kind}`;
+      el.textContent = msg;
+      wrap.appendChild(el);
+      setTimeout(() => { el.remove(); }, 3400);
+    }
+
+    function toggleSidebar() {
+      const panel = document.querySelector('.left-sidebar');
+      const button = document.getElementById('sidebarToggleBtn');
+      const isOpen = panel.classList.toggle('open');
+      button.setAttribute('aria-expanded', String(isOpen));
+      button.textContent = isOpen ? 'Hide Layers' : 'Layers & States';
+    }
+
+    function syncCurrentSpread(category) {
+      const select = document.getElementById('spreadCategorySelect');
+      if (select && [...select.options].some(option => option.value === category)) select.value = category;
+    }
+
+    function selectCurrentSpread(category) {
+      document.getElementById('catFilter').value = category;
+      switchTab('all', category === 'all' ? null : category);
+    }
+
+    function esc(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function fmtDate(s) {
+      if (!s) return '—';
+      return s.length >= 16 ? s.slice(0, 16).replace('T', ' ') + 'Z' : s;
+    }
+
+    function updateTranslateToggle() {
+      const btn = document.getElementById('translateToggle');
+      if (!btn) return;
+      btn.textContent = autoTranslate ? 'မြန်မာ: ON' : 'မြန်မာ: OFF';
+      btn.classList.toggle('active', autoTranslate);
+    }
+
+    function toggleAutoTranslate() {
+      autoTranslate = !autoTranslate;
+      localStorage.setItem('mm-auto-translate', autoTranslate ? 'on' : 'off');
+      updateTranslateToggle();
+      renderFeed();
+    }
+
+    function toggleAssistant(open) {
+      const panel = document.getElementById('assistantPanel');
+      const launcher = document.getElementById('assistantLauncher');
+      if (!panel || !launcher) return;
+      const nextOpen = typeof open === 'boolean' ? open : !panel.classList.contains('open');
+      panel.classList.toggle('open', nextOpen);
+      panel.setAttribute('aria-hidden', nextOpen ? 'false' : 'true');
+      launcher.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+      if (nextOpen) setTimeout(() => document.getElementById('assistantInput')?.focus(), 40);
+    }
+
+    function appendAssistantMessage(role, text) {
+      const box = document.getElementById('assistantMessages');
+      if (!box) return;
+      const node = document.createElement('div');
+      node.className = `assistant-msg ${role}`;
+      node.textContent = text;
+      box.appendChild(node);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    async function sendAssistantMessage(event) {
+      event.preventDefault();
+      if (assistantBusy) return;
+      const input = document.getElementById('assistantInput');
+      const button = document.getElementById('assistantSendBtn');
+      const status = document.getElementById('assistantStatus');
+      const message = (input?.value || '').trim();
+      if (!message) return;
+      const priorHistory = assistantHistory.slice(-10);
+      assistantHistory.push({role:'user', content:message});
+      appendAssistantMessage('user', message);
+      input.value = '';
+      assistantBusy = true;
+      if (button) button.disabled = true;
+      if (status) status.textContent = 'THINKING…';
+      try {
+        const res = await fetch('/api/assistant', {
+          method: 'POST',
+          headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({message, history: priorHistory}),
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.error || 'Assistant unavailable');
+        const answer = String(body.answer || '').trim();
+        if (!answer) throw new Error('Assistant returned an empty answer');
+        assistantHistory.push({role:'assistant', content:answer});
+        appendAssistantMessage('assistant', answer);
+        if (status) status.textContent = body.model === 'gemini-3.8-flash' ? 'GEMINI READY' : 'READY';
+      } catch (err) {
+        appendAssistantMessage('system', `Assistant unavailable: ${err.message || 'temporary service failure'}`);
+        if (status) status.textContent = 'UNAVAILABLE';
+      } finally {
+        assistantBusy = false;
+        if (button) button.disabled = false;
+        input?.focus();
+      }
+    }
+
+    async function requestBurmeseTranslations(items) {
+      if (!autoTranslate) return;
+      const candidates = items.filter(item => {
+        return item.lang !== 'my' && item.title && !translationCache.has(item.id) && !translationPending.has(item.id) && !translationFailed.has(item.id);
+      }).slice(0, 8);
+      if (!candidates.length) return;
+      candidates.forEach(item => translationPending.add(item.id));
+      renderFeed();
+      try {
+        const res = await fetch('/api/translate', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({items: candidates.map(item => ({
+            id: item.id,
+            title: item.title,
+            summary: item.summary || '',
+            lang: item.lang || 'en',
+          }))}),
+        });
+        const body = await res.json();
+        if (!res.ok) throw new Error(body.error || 'Translation unavailable');
+        (body.translations || []).forEach(row => translationCache.set(row.id, row));
+        candidates.forEach(item => {
+          if (!translationCache.has(item.id)) translationFailed.add(item.id);
+        });
+        if (body.translated) toast(`Burmese translation ready: ${body.translated} new`, 'ok');
+      } catch (err) {
+        candidates.forEach(item => translationFailed.add(item.id));
+        if (!translationFailureToastShown) {
+          toast('Burmese auto-translation is unavailable; original text remains visible.', 'info');
+          translationFailureToastShown = true;
+        }
+      } finally {
+        candidates.forEach(item => translationPending.delete(item.id));
+        renderFeed();
+      }
+    }
+
+    // ---------------------------------------------------------------------------
+    // Google Maps initialization with a Leaflet fallback when the API is unavailable.
+    // ---------------------------------------------------------------------------
+    const GOOGLE_MAPS_ACTIVE = Boolean(window.google?.maps && !window.__GOOGLE_MAPS_AUTH_FAILED__);
+    const GOOGLE_DARK_STYLE = [
+      { elementType: 'geometry', stylers: [{ color: '#172033' }] },
+      { elementType: 'labels.text.fill', stylers: [{ color: '#94a3b8' }] },
+      { elementType: 'labels.text.stroke', stylers: [{ color: '#172033' }] },
+      { featureType: 'administrative.country', elementType: 'geometry.stroke', stylers: [{ color: '#38bdf8' }, { weight: 1.2 }] },
+      { featureType: 'administrative.province', elementType: 'geometry.stroke', stylers: [{ color: '#475569' }] },
+      { featureType: 'landscape', elementType: 'geometry', stylers: [{ color: '#111827' }] },
+      { featureType: 'poi', elementType: 'geometry', stylers: [{ color: '#1e293b' }] },
+      { featureType: 'road', elementType: 'geometry', stylers: [{ color: '#263449' }] },
+      { featureType: 'road', elementType: 'geometry.stroke', stylers: [{ color: '#334155' }] },
+      { featureType: 'road.highway', elementType: 'geometry', stylers: [{ color: '#36506c' }] },
+      { featureType: 'transit', elementType: 'geometry', stylers: [{ color: '#1e293b' }] },
+      { featureType: 'water', elementType: 'geometry', stylers: [{ color: '#0b2740' }] },
+    ];
+
+    const map = GOOGLE_MAPS_ACTIVE
+      ? new google.maps.Map(document.getElementById('map'), {
+        center: { lat: 21.2, lng: 96.1 },
+        zoom: 6,
+        mapTypeId: 'roadmap',
+        styles: GOOGLE_DARK_STYLE,
+        streetViewControl: false,
+        mapTypeControl: false,
+        fullscreenControl: false,
+      })
+      : L.map('map', { zoomControl: true }).setView([21.2, 96.1], 6);
+
+    class GoogleLayerGroup {
+      constructor() { this.layers = []; this.map = null; }
+      addTo(target) { this.map = target; this.layers.forEach(layer => layer.setMap(target)); return this; }
+      addLayer(layer) { this.layers.push(layer); if (this.map) layer.setMap(this.map); return this; }
+      removeLayer(layer) { this.layers = this.layers.filter(item => item !== layer); layer.setMap(null); return this; }
+      clearLayers() { this.layers.forEach(layer => layer.setMap(null)); this.layers = []; return this; }
+      removeFrom() { this.layers.forEach(layer => layer.setMap(null)); this.map = null; return this; }
+      zoomToShowLayer(layer, callback) { if (this.map) layer.setMap(this.map); if (callback) callback(); }
+    }
+
+    class GoogleOverlay {
+      constructor(object) { this.object = object; this.infoWindow = null; }
+      setMap(target) { this.object.setMap(target); return this; }
+      addTo(target) { return this.setMap(target); }
+      bindPopup(content) {
+        this.infoWindow = new google.maps.InfoWindow({ content });
+        this.object.addListener('click', () => this.openPopup());
+        return this;
+      }
+      openPopup() {
+        if (!this.infoWindow) return;
+        const position = this.object.getPosition ? this.object.getPosition() : this.object.getCenter();
+        this.infoWindow.setPosition(position);
+        this.infoWindow.open({ map, position });
+      }
+    }
+
+    function mapLatLng(lat, lon) { return { lat: Number(lat), lng: Number(lon) }; }
+    function mapCircleMarker(position, options) {
+      if (!GOOGLE_MAPS_ACTIVE) return L.circleMarker(position, options);
+      const [lat, lon] = position;
+      return new GoogleOverlay(new google.maps.Marker({
+        position: mapLatLng(lat, lon),
+        icon: { path: google.maps.SymbolPath.CIRCLE, scale: options.radius, fillColor: options.fillColor, fillOpacity: options.fillOpacity, strokeColor: options.color, strokeWeight: options.weight },
+        optimized: true,
+      }));
+    }
+    function mapCircle(position, options) {
+      if (!GOOGLE_MAPS_ACTIVE) return L.circle(position, options);
+      const [lat, lon] = position;
+      return new GoogleOverlay(new google.maps.Circle({
+        center: mapLatLng(lat, lon), radius: options.radius, strokeColor: options.color, strokeOpacity: options.opacity ?? 1, strokeWeight: options.weight, fillColor: options.fillColor, fillOpacity: options.fillOpacity,
+      }));
+    }
+    function mapDiamondMarker(position, color) {
+      if (!GOOGLE_MAPS_ACTIVE) return L.marker(position, { icon: L.divIcon({ className: 'custom-base-icon', html: `<div style="width:10px;height:10px;background:${color};border:1.5px solid #fff;transform:rotate(45deg);"></div>`, iconSize: [10, 10] }) });
+      const [lat, lon] = position;
+      return new GoogleOverlay(new google.maps.Marker({ position: mapLatLng(lat, lon), icon: { path: 'M -7,0 L 0,-7 L 7,0 L 0,7 z', fillColor: color, fillOpacity: 1, strokeColor: '#fff', strokeWeight: 1, scale: 1 } }));
+    }
+    function mapPolygon(paths, options) {
+      if (!GOOGLE_MAPS_ACTIVE) return L.polygon(paths, options);
+      return new GoogleOverlay(new google.maps.Polygon({ paths: paths.map(([lat, lon]) => mapLatLng(lat, lon)), strokeColor: options.color, strokeOpacity: options.opacity, strokeWeight: options.weight, fillColor: options.fillColor, fillOpacity: options.fillOpacity, clickable: false }));
+    }
+
+    const BASEMAPS = {
+      dark: true, esri_dark: true, osm: true, topo: true, sat: true,
+    };
+
+    let activeBasemapKey = 'dark';
+    let tileErrorCount = 0;
+    let currentTileLayer = GOOGLE_MAPS_ACTIVE ? null : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap contributors', className: 'dark-osm-tiles', maxZoom: 18 }).addTo(map);
+
+    function setBasemap(key) {
+      if (!BASEMAPS[key]) return;
+      activeBasemapKey = key;
+      tileErrorCount = 0;
+      if (GOOGLE_MAPS_ACTIVE) {
+        map.setMapTypeId(key === 'sat' ? 'satellite' : key === 'topo' ? 'terrain' : 'roadmap');
+        map.setOptions({ styles: key === 'dark' || key === 'esri_dark' ? GOOGLE_DARK_STYLE : null });
+      } else {
+        if (currentTileLayer) map.removeLayer(currentTileLayer);
+        const urls = { dark: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', esri_dark: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', osm: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', topo: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', sat: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}' };
+        currentTileLayer = L.tileLayer(urls[key], { attribution: key === 'osm' || key === 'dark' ? '&copy; OpenStreetMap contributors' : 'Tiles &copy; Esri', maxZoom: 18 }).addTo(map);
+      }
+      const sel = document.getElementById('basemapSelect');
+      if (sel) sel.value = key;
+    }
+
+    // Built-in Myanmar reference border outline (always visible even if tile servers fail)
+    const MYANMAR_BORDER_COORDS = [
+      [28.54, 97.48], [28.20, 98.15], [27.45, 98.70], [26.20, 98.65], [25.10, 97.90],
+      [24.10, 97.70], [23.95, 98.50], [23.40, 98.95], [22.40, 99.30], [21.55, 100.15],
+      [20.45, 100.10], [19.80, 99.20], [19.20, 98.05], [17.90, 97.70], [16.70, 98.60],
+      [15.30, 98.25], [13.80, 98.45], [12.10, 99.10], [10.00, 98.55], [9.80, 98.25],
+      [11.80, 97.90], [14.10, 97.95], [16.25, 97.50], [16.50, 96.20], [15.75, 95.10],
+      [16.05, 94.25], [17.40, 94.45], [18.90, 93.80], [20.15, 92.85], [21.05, 92.20],
+      [21.95, 92.55], [22.90, 93.15], [24.05, 94.15], [25.25, 94.65], [26.60, 95.30],
+      [27.50, 96.20], [28.35, 97.00], [28.54, 97.48]
+    ];
+    mapPolygon(MYANMAR_BORDER_COORDS, {
+      color: '#38bdf8',
+      weight: 1.4,
+      opacity: 0.45,
+      dashArray: '4, 4',
+      fillColor: '#1e3a5f',
+      fillOpacity: 0.08,
+      interactive: false,
+    }).addTo(map);
+
+    setTimeout(() => { if (!GOOGLE_MAPS_ACTIVE) map.invalidateSize(); }, 250);
+    window.addEventListener('resize', () => { if (!GOOGLE_MAPS_ACTIVE) map.invalidateSize(); });
+
+    const layerGroups = {
+      airstrike: GOOGLE_MAPS_ACTIVE ? new GoogleLayerGroup() : L.markerClusterGroup({ maxClusterRadius: 28 }),
+      village_arson: GOOGLE_MAPS_ACTIVE ? new GoogleLayerGroup() : L.markerClusterGroup({ maxClusterRadius: 28 }),
+      military_column: GOOGLE_MAPS_ACTIVE ? new GoogleLayerGroup() : L.markerClusterGroup({ maxClusterRadius: 32 }),
+      artillery_drone: GOOGLE_MAPS_ACTIVE ? new GoogleLayerGroup() : L.markerClusterGroup({ maxClusterRadius: 32 }),
+      humanitarian: GOOGLE_MAPS_ACTIVE ? new GoogleLayerGroup() : L.markerClusterGroup({ maxClusterRadius: 35 }),
+      firms: GOOGLE_MAPS_ACTIVE ? new GoogleLayerGroup() : L.layerGroup(),
+      convergence: GOOGLE_MAPS_ACTIVE ? new GoogleLayerGroup() : L.layerGroup(),
+      earthquakes: GOOGLE_MAPS_ACTIVE ? new GoogleLayerGroup() : L.layerGroup(),
+      installations: GOOGLE_MAPS_ACTIVE ? new GoogleLayerGroup() : L.layerGroup(),
+      flights: GOOGLE_MAPS_ACTIVE ? new GoogleLayerGroup() : L.layerGroup(),
+      aois: GOOGLE_MAPS_ACTIVE ? new GoogleLayerGroup() : L.layerGroup(),
+    };
+
+    Object.entries(layerGroups).forEach(([k, grp]) => {
+      const cfg = LAYER_CONFIG.find(l => l.id === k);
+      if (cfg && cfg.on) grp.addTo(map);
+    });
+
+    const handleMapClick = (lat, lon) => {
+      if (!mapPickMode) return;
+      lat = Number(lat).toFixed(4);
+      lon = Number(lon).toFixed(4);
+      if (mapPickMode === 'incident') {
+        document.getElementById('incLat').value = lat;
+        document.getElementById('incLon').value = lon;
+        document.getElementById('incidentModal').classList.add('open');
+      } else if (mapPickMode === 'aoi') {
+        document.getElementById('aoiLat').value = lat;
+        document.getElementById('aoiLon').value = lon;
+        document.getElementById('aoiModal').classList.add('open');
+      }
+      stopMapPick();
+    };
+    if (GOOGLE_MAPS_ACTIVE) map.addListener('click', event => handleMapClick(event.latLng.lat(), event.latLng.lng()));
+    else map.on('click', event => handleMapClick(event.latlng.lat, event.latlng.lng));
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (mapPickMode) {
+          stopMapPick();
+          return;
+        }
+        if (document.getElementById('readingModal')?.classList.contains('open')) closeReadingModal();
+        document.querySelectorAll('.modal-backdrop.open').forEach(m => m.classList.remove('open'));
+      } else if (e.key === '/' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') {
+        e.preventDefault();
+        document.getElementById('searchInput').focus();
+      }
+    });
+
+    function startMapPick(mode) {
+      mapPickMode = mode;
+      closeModal(mode === 'incident' ? 'incidentModal' : 'aoiModal');
+      document.getElementById('pickBanner').classList.add('show');
+    }
+    function stopMapPick() {
+      mapPickMode = null;
+      document.getElementById('pickBanner').classList.remove('show');
+    }
+    function setMapCenter(lat, lon, zoom) {
+      if (GOOGLE_MAPS_ACTIVE) {
+        map.setCenter(mapLatLng(lat, lon));
+        map.setZoom(zoom);
+      } else {
+        map.setView([lat, lon], zoom);
+      }
+    }
+    function resetMapView() { setMapCenter(21.2, 96.1, 6); }
+    function focusRegion(lat, lon, z, itemId) {
+      setMapCenter(lat, lon, z);
+      if (itemId && markerById[itemId]) {
+        const { marker, group } = markerById[itemId];
+        if (group && typeof group.zoomToShowLayer === 'function') {
+          group.zoomToShowLayer(marker, () => marker.openPopup());
+        } else if (marker) {
+          marker.openPopup();
+        }
+      }
+    }
+
+    function setMapWindow(win) {
+      mapWindow = win;
+      document.querySelectorAll('.map-time-bar .map-chip').forEach(b => b.classList.toggle('active', b.dataset.win === win));
+      renderMap();
+      renderLayersSidebar();
+    }
+
+    function eventPassesTimeWindow(dateStr) {
+      if (mapWindow === 'all' || !dateStr) return true;
+      const ts = Date.parse(dateStr);
+      if (Number.isNaN(ts)) return true;
+      const hoursMap = { '24h': 24, '72h': 72, '7d': 168, '30d': 720 };
+      const maxHours = hoursMap[mapWindow] || 999999;
+      const ref = snapshot?.timestamp ? Date.parse(snapshot.timestamp) : Date.now();
+      return (ref - ts) <= maxHours * 3600 * 1000;
+    }
+
+    // ---------------------------------------------------------------------------
+    // Render Functions
+    // ---------------------------------------------------------------------------
+    function renderLayersSidebar() {
+      const counts = {};
+      if (snapshot) {
+        (snapshot.map_events || []).filter(ev => eventPassesTimeWindow(ev.date)).forEach(ev => {
+          counts[ev.category] = (counts[ev.category] || 0) + 1;
+        });
+        counts.firms = (snapshot.firms?.fires || []).length;
+        counts.convergence = (snapshot.convergence_hotspots || []).length;
+        counts.earthquakes = (snapshot.earthquakes || []).length;
+        counts.installations = (snapshot.military_installations || []).length;
+        counts.flights = (snapshot.military_flights || []).length;
+        counts.aois = (snapshot.aois || []).length;
+      }
+      const el = document.getElementById('layerList');
+      el.innerHTML = LAYER_CONFIG.map(l => `
+    <div class="layer-row layer-item" onclick="toggleLayer('${l.id}')">
+      <div class="layer-left">
+        <input type="checkbox" ${l.on ? 'checked' : ''} onclick="event.stopPropagation(); toggleLayer('${l.id}')" />
+        <span class="kpi-dot" style="background:${l.color}"></span>
+        <span>${esc(l.label)}</span>
+      </div>
+      <span class="layer-count">${counts[l.id] ?? 0}</span>
+    </div>
+  `).join('');
+    }
+
+    function toggleLayer(id) {
+      const cfg = LAYER_CONFIG.find(l => l.id === id);
+      if (!cfg) return;
+      cfg.on = !cfg.on;
+      if (cfg.on) layerGroups[id].addTo(map);
+      else if (GOOGLE_MAPS_ACTIVE) layerGroups[id].removeFrom();
+      else map.removeLayer(layerGroups[id]);
+      renderLayersSidebar();
+    }
+
+    function renderMap() {
+      if (!snapshot) return;
+      Object.values(layerGroups).forEach(g => g.clearLayers());
+      markerById = {};
+
+      // 1. Conflict & OSINT map events (filtered by mapWindow)
+      (snapshot.map_events || []).filter(ev => eventPassesTimeWindow(ev.date)).forEach(ev => {
+        const grp = layerGroups[ev.category] || layerGroups.military_column;
+        const radius = ev.origin === 'manual_log' ? 8 : Math.min(9, 4 + Math.floor((ev.severity || 5) / 2));
+        const marker = mapCircleMarker([ev.lat, ev.lon], {
+          radius,
+          color: ev.origin === 'manual_log' ? '#ffffff' : ev.color,
+          weight: ev.origin === 'manual_log' ? 2 : 1.5,
+          fillColor: ev.color,
+          fillOpacity: 0.78,
+        });
+        const extra = [];
+        if (ev.burned_houses) extra.push(`Houses burned: ${ev.burned_houses}`);
+        if (ev.reported_killed) extra.push(`Fatalities: ${ev.reported_killed}`);
+        if ((ev.actors || []).length) extra.push(`Actors: ${ev.actors.join(', ')}`);
+
+        marker.bindPopup(`
+      <div style="min-width:220px;max-width:300px;font-family:Inter,sans-serif;font-size:12px;">
+        <div style="font-weight:700;color:${ev.color};margin-bottom:4px;">${esc(ev.category_label)}</div>
+        <div style="font-weight:600;margin-bottom:5px;color:#0f172a;">${esc(ev.title)}</div>
+        <div style="color:#475569;font-size:11px;margin-bottom:4px;">
+          <b>Location:</b> ${esc(ev.location)} ${ev.state ? '(' + esc(ev.state) + ')' : ''}<br/>
+          <b>Source:</b> ${esc(ev.source)} • ${esc(fmtDate(ev.date))}
+          ${extra.length ? '<br/><b>Details:</b> ' + esc(extra.join(' | ')) : ''}
+        </div>
+        ${ev.summary ? `<div style="color:#334155;font-size:11px;margin-bottom:6px;">${esc(ev.summary.slice(0, 180))}</div>` : ''}
+        ${ev.url ? `<a href="${esc(ev.url)}" target="_blank" rel="noopener">Open Source Report ↗</a>` : ''}
+      </div>
+    `);
+        grp.addLayer(marker);
+        if (ev.id) markerById[ev.id] = { marker, group: grp };
+      });
+
+      // 2. NASA FIRMS Thermal Hotspots
+      (snapshot.firms?.fires || []).forEach(f => {
+        const m = mapCircleMarker([f.latitude, f.longitude], {
+          radius: Math.min(8, 3 + Math.sqrt(f.frp || 1) / 2),
+          color: '#fb7185',
+          weight: 1,
+          fillColor: '#f43f5e',
+          fillOpacity: 0.65,
+        });
+        m.bindPopup(`
+      <div style="font-size:12px;">
+        <b>NASA FIRMS Thermal Anomaly</b><br/>
+        Near: ${esc(f.nearest_township || 'Unknown')} (${esc(f.state || '')}, ${f.distance_km ?? '?'} km)<br/>
+        FRP: ${f.frp} MW | Brightness: ${f.brightness} K | Conf: ${esc(f.confidence)}<br/>
+        Detected: ${esc(f.acq_date)} ${esc(f.acq_time)} UTC (${esc(f.daynight === 'N' ? 'Night' : 'Day')})
+      </div>
+    `);
+        layerGroups.firms.addLayer(m);
+      });
+
+      // 2b. Multi-Domain Convergence Hotspots
+      (snapshot.convergence_hotspots || []).forEach(c => {
+        const circle = mapCircle([c.lat, c.lon], {
+          radius: Math.min(48000, 22000 + (c.convergence_score || 3) * 1800),
+          color: '#f59e0b',
+          weight: 2,
+          dashArray: '4, 4',
+          fillColor: '#f59e0b',
+          fillOpacity: 0.14,
+        });
+        circle.bindPopup(`
+      <div style="font-size:12px;">
+        <b style="color:#d97706;">Multi-Domain Convergence Zone</b><br/>
+        Near: ${esc(c.nearest_township || 'Myanmar')} (${esc(c.state || '')})<br/>
+        Score: ${c.convergence_score} • Signals (${c.event_count}): ${esc((c.signal_types || []).join(', '))}
+      </div>
+    `);
+        layerGroups.convergence.addLayer(circle);
+      });
+
+      // 2c. USGS Earthquakes in Myanmar
+      (snapshot.earthquakes || []).forEach(eq => {
+        if (eq.latitude == null || eq.longitude == null) return;
+        const mag = Number(eq.magnitude || 4);
+        const m = mapCircleMarker([eq.latitude, eq.longitude], {
+          radius: Math.max(5, Math.min(14, mag * 2)),
+          color: '#22d3ee',
+          weight: 1.5,
+          fillColor: '#06b6d4',
+          fillOpacity: 0.45,
+        });
+        m.bindPopup(`
+      <div style="font-size:12px;">
+        <b>M${mag.toFixed(1)} Earthquake</b><br/>
+        ${esc(eq.place || 'Myanmar')}<br/>
+        Depth: ${eq.depth_km ?? '?'} km • ${esc(fmtDate(eq.time))}
+      </div>
+    `);
+        layerGroups.earthquakes.addLayer(m);
+      });
+
+      // 3. Junta Airbases & Command HQs
+      (snapshot.military_installations || []).forEach(inst => {
+        const m = mapDiamondMarker([inst.lat, inst.lon], inst.type === 'airbase' ? '#38bdf8' : '#818cf8');
+        m.bindPopup(`
+      <div style="font-size:12px;">
+        <b>${esc(inst.name)}</b> (${esc(inst.type)})<br/>
+        State/Region: ${esc(inst.state)}<br/>
+        ${esc(inst.notes)}
+      </div>
+    `);
+        layerGroups.installations.addLayer(m);
+      });
+
+      // 4. Regional Military Flights
+      (snapshot.military_flights || []).forEach(fl => {
+        const m = mapCircleMarker([fl.latitude, fl.longitude], {
+          radius: 5,
+          color: '#93c5fd',
+          weight: 1.5,
+          fillColor: '#3b82f6',
+          fillOpacity: 0.85,
+        });
+        m.bindPopup(`
+      <div style="font-size:12px;">
+        <b>Aircraft: ${esc(fl.callsign || fl.icao24 || 'Unknown')}</b><br/>
+        ICAO24: ${esc(fl.icao24)} | Origin: ${esc(fl.origin_country || 'N/A')}<br/>
+        Alt: ${fl.altitude_m ? Math.round(fl.altitude_m) + ' m' : 'N/A'} | Speed: ${fl.velocity_ms ? Math.round(fl.velocity_ms) + ' m/s' : 'N/A'}
+      </div>
+    `);
+        layerGroups.flights.addLayer(m);
+      });
+
+      // 5. AOI Watch Zones
+      (snapshot.aois || []).forEach(aoi => {
+        const circle = mapCircle([aoi.lat, aoi.lon], {
+          radius: (aoi.radius_km || 50) * 1000,
+          color: '#34d399',
+          weight: 1.5,
+          dashArray: '5, 6',
+          fillColor: '#34d399',
+          fillOpacity: 0.06,
+        });
+        circle.bindPopup(`<b>Watch Zone: ${esc(aoi.name)}</b><br/>Radius: ${aoi.radius_km} km`);
+        layerGroups.aois.addLayer(circle);
+      });
+    }
+
+
+
+    function renderTelemetry() {
+      if (!snapshot) return;
+      const health = snapshot.sources_health || {};
+      const telemetry = health.telemetry || {};
+      const entries = Object.entries(telemetry);
+      const degraded = entries.filter(([, v]) => ['degraded', 'error', 'stale'].includes(v.status)).length;
+      const stale = (health.stale_sources || []).length;
+      const summary = document.getElementById('telemetrySummary');
+      if (summary) summary.innerHTML = `<strong>${entries.length - degraded}/${entries.length}</strong> sources nominal · cycle <strong>${Number(health.cycle_duration_ms || 0).toLocaleString()}ms</strong> · <strong>${stale}</strong> stale`;
+      const alertEl = document.getElementById('alertChips');
+      const alerts = snapshot.subject_alerts || [];
+      const active = alerts.filter(a => a.triggered);
+      alertEl.innerHTML = active.length ? active.map(a => `<span class="alert-chip ${a.confidence === 'high' ? 'critical' : 'watch'}" title="${esc(a.reason)}">● ${esc(a.subject.replaceAll('_', ' '))} ${a.count_24h}/${a.threshold}</span>`).join('') : '<span class="alert-chip muted">● No confirmed 24h subject triggers</span>';
+      const sourceEl = document.getElementById('sourceChips');
+      const priority = ['mmr_rss','mmr_gdelt','acled','firms','military_flights','outages'];
+      sourceEl.innerHTML = priority.map(name => { const v = telemetry[name] || {status:'unknown'}; return `<span class="source-chip ${esc(v.status)}" title="${esc(v.error || '')}"><i class="dot"></i>${esc(name.replace('mmr_', '').replace('_', ' '))}</span>`; }).join('');
+    }
+
+    function renderSubjectRail() {
+      if (!snapshot) return;
+      const k = snapshot.kpis || {};
+      const set = (id, value) => { const el = document.getElementById(id); if (el) el.textContent = Number(value || 0).toLocaleString(); };
+      set('subject-air', k.airstrikes);
+      set('subject-arson', k.village_arson);
+      set('subject-column', k.military_columns);
+      set('subject-art', k.artillery_drone);
+      set('subject-convergence', (snapshot.convergence_hotspots || []).length);
+      set('subject-humanitarian', (snapshot.internet_outages || []).length + (snapshot.displacement?.corridors || []).length);
+      const status = (id, value, threshold) => { const el = document.getElementById(id); if (el) el.classList.toggle('warn', Number(value || 0) >= threshold); };
+      status('subject-air-status', k.airstrikes, 10);
+      status('subject-arson-status', k.village_arson, 10);
+      status('subject-column-status', k.military_columns, 10);
+      status('subject-art-status', k.artillery_drone, 10);
+      status('subject-convergence-status', (snapshot.convergence_hotspots || []).length, 3);
+    }
+
+    function renderKpisAndStates() {
+      if (!snapshot) return;
+      const k = snapshot.kpis || {};
+      document.getElementById('kpi-air').textContent = k.airstrikes ?? 0;
+      document.getElementById('kpi-arson').textContent = k.village_arson ?? 0;
+      document.getElementById('kpi-col').textContent = k.military_columns ?? 0;
+      document.getElementById('kpi-art').textContent = k.artillery_drone ?? 0;
+      document.getElementById('kpi-firms').textContent = snapshot.sources_health?.keys?.nasa_firms ? (k.firms_hotspots ?? 0) : 'KEY?';
+      document.getElementById('kpi-flights').textContent = k.regional_flights ?? 0;
+      document.getElementById('kpi-logs').textContent = k.manual_logs ?? 0;
+
+      // State breakdown
+      const sb = document.getElementById('stateBreakdown');
+      const rows = snapshot.state_breakdown || [];
+      const maxTot = Math.max(1, ...rows.map(r => r.total));
+      sb.innerHTML = rows.length ? rows.map(r => {
+        const airW = (r.airstrike / maxTot) * 100;
+        const arsW = (r.village_arson / maxTot) * 100;
+        const colW = (r.military_column / maxTot) * 100;
+        const active = selectedState === r.state ? 'active' : '';
+        return `
+      <div class="state-row ${active}" onclick="selectState('${esc(r.state)}')">
+        <div class="state-row-top">
+          <span>${esc(r.state)}</span>
+          <span style="font-family:var(--mono);font-size:11px;">${r.total}</span>
+        </div>
+        <div class="state-bar-bg">
+          <div style="width:${airW}%;background:var(--airstrike)"></div>
+          <div style="width:${arsW}%;background:var(--arson)"></div>
+          <div style="width:${colW}%;background:var(--column)"></div>
+        </div>
+        <div class="state-sub">Air ${r.airstrike} • Arson ${r.village_arson} • Troops ${r.military_column}</div>
+      </div>
+    `;
+      }).join('') : '<div class="empty-state" style="padding:10px;">No state hits yet.</div>';
+
+      // Infra & Humanitarian card
+      const unhcr = snapshot.displacement?.unhcr_summary;
+      const corridors = snapshot.displacement?.corridors || [];
+      const hdxCount = snapshot.hdx?.count ?? 0;
+      const outages = (snapshot.internet_outages || []).length;
+      const quakes = (snapshot.earthquakes || []).length;
+      document.getElementById('infraCard').innerHTML = `
+    <div class="info-kv"><span>UNHCR Refugees (${snapshot.displacement?.year || ''})</span><span>${unhcr ? unhcr.refugees.toLocaleString() : 'N/A'}</span></div>
+    <div class="info-kv"><span>UNHCR IDPs</span><span>${unhcr ? unhcr.internally_displaced.toLocaleString() : 'N/A'}</span></div>
+    <div class="info-kv"><span>Top Host Corridor</span><span>${corridors[0] ? esc(corridors[0].destination) + ' (' + corridors[0].people.toLocaleString() + ')' : 'N/A'}</span></div>
+    <div class="info-kv"><span>HDX Myanmar Datasets</span><span>${hdxCount}</span></div>
+    <div class="info-kv"><span>Internet Outage Alerts</span><span>${outages}</span></div>
+    <div class="info-kv"><span>Myanmar Quakes (7d)</span><span>${quakes}</span></div>
+    <div class="info-kv"><span>ACLED / UCDP</span><span>${snapshot.acled?.error ? 'Unconfigured' : snapshot.acled?.count} / ${snapshot.ucdp?.error ? 'Unconfigured' : snapshot.ucdp?.count}</span></div>
+  `;
+
+      // GDELT sparkline
+      const tl = snapshot.gdelt_hostility?.timeline || snapshot.gdelt_hostility?.days || [];
+      const barsEl = document.getElementById('gdeltSparkBars');
+      if (Array.isArray(tl) && tl.length) {
+        const vals = tl.slice(-14).map(d => Number(d.articles || d.volume || d.total || 0));
+        const mx = Math.max(1, ...vals);
+        barsEl.innerHTML = vals.map(v => `<div class="spark-bar" title="${v} articles" style="height:${Math.max(3, Math.round((v / mx) * 22))}px"></div>`).join('');
+      } else {
+        barsEl.innerHTML = '<span style="color:var(--dim);font-size:10px;">cached/pending</span>';
+      }
+    }
+
+    function selectState(stateName) {
+      selectedState = selectedState === stateName ? 'all' : stateName;
+      document.getElementById('stateFilter').value = selectedState;
+      if (selectedState !== 'all' && gazetteer?.states?.[selectedState]) {
+        const s = gazetteer.states[selectedState];
+        setMapCenter(s.lat, s.lon, 8);
+      }
+      renderKpisAndStates();
+      renderFeed();
+    }
+
+    function clearStateFilter() {
+      selectedState = 'all';
+      document.getElementById('stateFilter').value = 'all';
+      resetMapView();
+      renderKpisAndStates();
+      renderFeed();
+    }
+
+    function switchTab(tab, forcedCat) {
+      activeTab = tab;
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+      if (tab === 'airstrike') document.getElementById('catFilter').value = 'airstrike';
+      else if (tab === 'village_arson') document.getElementById('catFilter').value = 'village_arson';
+      else if (forcedCat) document.getElementById('catFilter').value = forcedCat;
+      else if (tab === 'all') document.getElementById('catFilter').value = 'all';
+      syncCurrentSpread(document.getElementById('catFilter').value);
+      const hideFilters = (tab === 'analytics' || tab === 'entity_graph' || tab === 'infra' || tab === 'xosint');
+      document.querySelector('.filter-bar').style.display = hideFilters ? 'none' : 'flex';
+      document.getElementById('gdeltSparkRow').style.display = hideFilters ? 'none' : 'flex';
+      renderFeed();
+    }
+
+    function renderAnalyticsTab(el) {
+      const impact = snapshot.impact_totals || {};
+      const tl = snapshot.daily_timeline || [];
+      const maxDay = Math.max(1, ...tl.map(d => d.total || 0));
+      const conv = snapshot.convergence_hotspots || [];
+      const focals = snapshot.focal_points || [];
+      const actors = snapshot.top_actors || [];
+
+      const barsHtml = tl.map(d => {
+        const hAir = Math.round(((d.airstrike || 0) / maxDay) * 80);
+        const hArs = Math.round(((d.village_arson || 0) / maxDay) * 80);
+        const hCol = Math.round(((d.military_column || 0) / maxDay) * 80);
+        const hArt = Math.round(((d.artillery_drone || 0) / maxDay) * 80);
+        const tip = `${d.date}: Total ${d.total} (Air ${d.airstrike}, Arson ${d.village_arson}, Troops ${d.military_column}, Art ${d.artillery_drone})`;
+        return `
+      <div class="tl-col" title="${esc(tip)}">
+        <div class="tl-seg" style="height:${hAir}px;background:var(--airstrike)"></div>
+        <div class="tl-seg" style="height:${hArs}px;background:var(--arson)"></div>
+        <div class="tl-seg" style="height:${hCol}px;background:var(--column)"></div>
+        <div class="tl-seg" style="height:${hArt}px;background:var(--artillery)"></div>
+      </div>
+    `;
+      }).join('');
+
+      el.innerHTML = `
+    <div class="stat-grid">
+      <div class="stat-box">
+        <span class="stat-lbl">Est. Houses Burned</span>
+        <span class="stat-num" style="color:var(--arson)">${(impact.burned_houses_total || 0).toLocaleString()}</span>
+        <span style="font-size:10px;color:var(--dim);">OSINT ${impact.burned_houses_osint || 0} • Logs ${impact.burned_houses_manual || 0}</span>
+      </div>
+      <div class="stat-box">
+        <span class="stat-lbl">Reported Fatalities</span>
+        <span class="stat-num" style="color:var(--airstrike)">${(impact.killed_total || 0).toLocaleString()}</span>
+        <span style="font-size:10px;color:var(--dim);">OSINT ${impact.killed_osint || 0} • Logs ${impact.killed_manual || 0}</span>
+      </div>
+      <div class="stat-box">
+        <span class="stat-lbl">Convergence Zones</span>
+        <span class="stat-num" style="color:#f59e0b">${impact.convergence_zones || 0}</span>
+        <span style="font-size:10px;color:var(--dim);">Multi-domain overlaps</span>
+      </div>
+      <div class="stat-box">
+        <span class="stat-lbl">Alerted Watch Zones</span>
+        <span class="stat-num" style="color:var(--green)">${impact.active_watch_zones_alert || 0} / ${(snapshot.aois || []).length}</span>
+        <span style="font-size:10px;color:var(--dim);">Elevated or critical AOIs</span>
+      </div>
+    </div>
+
+    <div class="timeline-chart">
+      <div class="sec-title" style="margin-bottom:2px;"><span>14-Day OSINT + Log Activity</span></div>
+      <div class="tl-bars">${barsHtml || '<div class="empty-state">No timeline data</div>'}</div>
+      <div class="tl-axis">
+        <span>${esc(tl[0]?.date?.slice(5) || '')}</span>
+        <span>${esc(tl[Math.floor(tl.length / 2)]?.date?.slice(5) || '')}</span>
+        <span>${esc(tl[tl.length - 1]?.date?.slice(5) || '')}</span>
+      </div>
+      <div class="tl-legend">
+        <span><i class="kpi-dot" style="background:var(--airstrike)"></i>Airstrike</span>
+        <span><i class="kpi-dot" style="background:var(--arson)"></i>Arson</span>
+        <span><i class="kpi-dot" style="background:var(--column)"></i>Troops</span>
+        <span><i class="kpi-dot" style="background:var(--artillery)"></i>Artillery</span>
+      </div>
+    </div>
+
+    <div>
+      <div class="sec-title"><span>Multi-Domain Convergence Hotspots</span></div>
+      ${conv.length ? conv.map(c => `
+        <div class="feed-card" style="border-left-color:#f59e0b;margin-bottom:7px;">
+          <div class="card-top">
+            <span class="badge" style="background:rgba(245,158,11,0.18);color:#fcd34d;">SCORE ${c.convergence_score}</span>
+            <span style="font-family:var(--mono);font-size:10.5px;color:var(--dim);">${c.event_count} signals</span>
+          </div>
+          <div class="card-title">Near ${esc(c.nearest_township || 'Myanmar')} (${esc(c.state || 'Unknown')})</div>
+          <div class="card-meta"><span>Domains: ${esc((c.signal_types || []).join(', '))}</span></div>
+          <div class="card-actions">
+            <button class="mini-btn" onclick="focusRegion(${c.lat}, ${c.lon}, 9)">Zoom Zone</button>
+          </div>
+        </div>
+      `).join('') : '<div class="info-card" style="color:var(--dim);">No multi-domain convergence cells detected in current window.</div>'}
+    </div>
+
+    <div>
+      <div class="sec-title"><span>Surging Focal Townships (72h)</span></div>
+      ${focals.length ? focals.map(f => `
+        <div class="info-card" style="margin-bottom:6px;flex-direction:row;justify-content:space-between;align-items:center;">
+          <div>
+            <b>${esc(f.entity)}</b> <span style="font-size:11px;color:var(--dim);">(${esc((f.countries || []).join(', '))})</span>
+            <div style="font-size:10.5px;color:var(--dim);font-family:var(--mono);">${esc((f.signal_types || []).join(', '))}</div>
+          </div>
+          <span class="risk-badge risk-${esc(f.urgency)}">${f.signal_count} hits</span>
+        </div>
+      `).join('') : '<div class="info-card" style="color:var(--dim);">No township surges detected in last 72h.</div>'}
+    </div>
+
+    <div>
+      <div class="sec-title"><span>Mentioned Actors</span></div>
+      <div class="info-card">
+        ${actors.length ? actors.map(a => `
+          <div class="info-kv"><span>${esc(a.actor)}</span><span>${a.count}</span></div>
+        `).join('') : '<span style="color:var(--dim);">No actors extracted yet.</span>'}
+      </div>
+    </div>
+  `;
+    }
+
+    function renderInfraTab(el) {
+      const sitreps = snapshot.aoi_sitreps || [];
+      const quakes = snapshot.earthquakes || [];
+      const outages = snapshot.internet_outages || [];
+      const corridors = snapshot.displacement?.corridors || [];
+      const datasets = snapshot.hdx?.datasets || [];
+
+      el.innerHTML = `
+    <div>
+      <div class="sec-title"><span>Watch Zone Live Sitreps</span><button class="mini-btn" onclick="openAoiModal()">Manage</button></div>
+      ${sitreps.length ? sitreps.map(z => `
+        <div class="feed-card" style="border-left-color:var(--green);margin-bottom:7px;">
+          <div class="card-top">
+            <b style="color:var(--bright);font-size:12.5px;">${esc(z.name)}</b>
+            <span class="risk-badge risk-${esc(z.risk_level)}">${esc(z.risk_level)}</span>
+          </div>
+          <div class="card-meta">
+            <span>Air ${z.airstrikes} • Arson ${z.village_arson} • Troops ${z.military_column} • FIRMS ${z.firms_fires}</span>
+            <span>${z.radius_km} km</span>
+          </div>
+          ${(z.recent_titles || []).length ? `<div class="card-summary" style="font-size:11px;color:var(--dim);">Latest: ${esc(z.recent_titles[0])}</div>` : ''}
+          <div class="card-actions">
+            <button class="mini-btn" onclick="focusRegion(${z.lat}, ${z.lon}, 8)">Zoom</button>
+            <button class="mini-btn" onclick="openAoiModal(); fetchAoiBrief('${esc(z.name)}')">AOI Brief</button>
+          </div>
+        </div>
+      `).join('') : '<div class="info-card" style="color:var(--dim);">No watch zones defined.</div>'}
+    </div>
+
+    <div>
+      <div class="sec-title"><span>Cross-Border Displacement Corridors</span></div>
+      <div class="info-card">
+        ${corridors.length ? corridors.slice(0, 6).map(c => `
+          <div class="info-kv"><span>${esc(c.destination)}</span><span>${Number(c.people || 0).toLocaleString()}</span></div>
+        `).join('') : '<span style="color:var(--dim);">No corridor data loaded.</span>'}
+      </div>
+    </div>
+
+    <div>
+      <div class="sec-title"><span>Internet Outages &amp; Seismic (7d)</span></div>
+      <div class="info-card">
+        ${outages.length ? outages.slice(0, 5).map(o => `<div style="font-size:11.5px;color:#fda4af;">• ${esc(o.description || o.summary || JSON.stringify(o).slice(0, 120))}</div>`).join('') : '<div style="font-size:11.5px;color:var(--dim);">No active Cloudflare Radar Myanmar outage annotations.</div>'}
+        ${quakes.length ? quakes.slice(0, 5).map(q => `
+          <div class="info-kv">
+            <span>M${Number(q.magnitude || 0).toFixed(1)} ${esc(q.place || '')}</span>
+            <button class="mini-btn" onclick="focusRegion(${q.latitude}, ${q.longitude}, 8)">Map</button>
+          </div>
+        `).join('') : '<div style="font-size:11.5px;color:var(--dim);">No M3.5+ earthquakes in Myanmar bbox (7d).</div>'}
+      </div>
+    </div>
+
+    <div>
+      <div class="sec-title"><span>HDX Myanmar Humanitarian Datasets</span></div>
+      <div class="info-card" style="gap:7px;">
+        ${datasets.length ? datasets.slice(0, 8).map(d => `
+          <div style="font-size:11.5px;border-bottom:1px solid var(--border);padding-bottom:5px;">
+            <div style="color:var(--bright);font-weight:500;">${esc(d.title || d.name || 'Dataset')}</div>
+            <div style="font-size:10px;color:var(--dim);font-family:var(--mono);">${esc(d.organization || '')} ${d.url ? `• <a href="${esc(d.url)}" target="_blank" rel="noopener">HDX ↗</a>` : ''}</div>
+          </div>
+        `).join('') : '<span style="color:var(--dim);">No HDX datasets loaded.</span>'}
+      </div>
+    </div>
+  `;
+    }
+
+    function renderXOsintTab(el) {
+      const sources = snapshot?.sources_health?.x_osint_sources || [];
+      el.innerHTML = `
+        <div class="info-card" style="border-left:3px solid var(--accent);margin-bottom:10px;">
+          <div style="font-weight:600;color:var(--bright);">Approved X / OSINT source layer</div>
+          <div style="font-size:11.5px;color:var(--dim);line-height:1.55;margin-top:5px;">
+            These accounts are provenance and lead sources for Myanmar conflict-event monitoring. X ingestion is not connected in this deployment; posts are never treated as verified alerts by themselves.
+          </div>
+          <div style="font-size:10.5px;color:#fbbf24;margin-top:7px;">Use source diversity and analyst review before escalating confidence. Parent/child sources are not double-counted.</div>
+        </div>
+        <div style="display:grid;gap:8px;">
+          ${sources.length ? sources.map(s => `
+            <div class="info-card" style="gap:5px;border-left:3px solid ${s.tier === 'B' ? '#fbbf24' : '#34d399'};">
+              <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;">
+                <a href="${esc(s.url)}" target="_blank" rel="noopener" style="font-weight:600;color:var(--bright);">${esc(s.name)} ↗</a>
+                <span class="badge">${esc(s.tier || 'catalog')}</span>
+              </div>
+              <div style="font-family:var(--mono);font-size:10.5px;color:var(--accent);">${esc(s.handle || '')} · ${esc(s.kind || '')}</div>
+              <div style="font-size:11.5px;color:var(--muted);">${esc(s.coverage || '')}</div>
+              <div style="font-size:10.5px;color:var(--dim);">Role: ${esc(s.role || '')} · Catalog only</div>
+            </div>
+          `).join('') : '<div class="empty-state">X / OSINT catalog unavailable in this snapshot.</div>'}
+        </div>`;
+    }
+
+    function focusGraphNode(encodedLabel) {
+      const label = decodeURIComponent(encodedLabel || '');
+      document.getElementById('searchInput').value = label;
+      switchTab('all');
+      renderFeed();
+    }
+
+    function renderEntityGraphTab(el) {
+      const graph = snapshot?.entity_graph || { nodes: [], edges: [] };
+      const nodes = graph.nodes || [];
+      const edges = graph.edges || [];
+      const colors = { Event: '#fb7185', Place: '#38d5e8', Organization: '#fbbf24', Source: '#a78bfa', Keyword: '#34d399', Fatality: '#f97316', HumanImpact: '#f472b6' };
+      const positions = {};
+      const zones = { Event: 0, Place: 1, Organization: 2, Source: 3, Keyword: 4, Fatality: 5, HumanImpact: 6 };
+      nodes.forEach((node, index) => {
+        const zone = zones[node.type] ?? 0;
+        const within = nodes.slice(0, index).filter(n => (zones[n.type] ?? 0) === zone).length;
+        positions[node.id] = { x: 75 + zone * 128, y: 42 + (within % 5) * 61 };
+      });
+      const lines = edges.map(edge => {
+        const a = positions[edge.source], b = positions[edge.target];
+        return a && b ? `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#334155" stroke-width="1" opacity=".75" />` : '';
+      }).join('');
+      const marks = nodes.map(node => {
+        const p = positions[node.id], color = colors[node.type] || '#94a3b8';
+        const label = String(node.label || '').slice(0, 17);
+        const radius = Math.max(8, Math.min(18, 7 + Math.sqrt(Number(node.weight || 1)) * 2));
+        return `<g tabindex="0" role="button" aria-label="Filter feed by ${esc(node.label)}" onclick="focusGraphNode('${encodeURIComponent(node.label)}')" onkeydown="if(event.key==='Enter')focusGraphNode('${encodeURIComponent(node.label)}')"><circle cx="${p.x}" cy="${p.y}" r="${radius}" fill="${color}22" stroke="${color}" stroke-width="2" /><text x="${p.x}" y="${p.y + radius + 12}" text-anchor="middle" fill="#cbd5e1" font-size="8">${esc(label)}</text></g>`;
+      }).join('');
+      const legend = Object.keys(colors).filter(type => nodes.some(n => n.type === type)).map(type => `<span style="font-size:10px;color:${colors[type]}">● ${type}</span>`).join('');
+      el.innerHTML = `
+        <div class="info-card" style="margin-bottom:10px;border-left:3px solid var(--accent);">
+          <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;">
+            <div><div style="font-weight:600;color:var(--bright);">Live keyword &amp; entity graph</div><div style="font-size:11px;color:var(--dim);margin-top:4px;">Neo4j-ready nodes and relationships generated from the current reports; no external graph database required.</div></div>
+            <a class="mini-btn" href="/api/export/entity-graph.canvas" download>Export .canvas</a>
+          </div>
+          <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;">${legend}</div>
+        </div>
+        <div class="info-card" style="padding:8px;overflow:auto;">
+          ${nodes.length ? `<svg viewBox="0 0 930 350" role="img" aria-label="Myanmar conflict entity relationship graph" style="width:100%;min-width:720px;height:350px;background:rgba(2,8,23,.55);border-radius:7px;">${lines}${marks}</svg>` : '<div class="empty-state">Entity graph is waiting for current reports.</div>'}
+        </div>
+        <div style="font-size:10.5px;color:var(--dim);margin-top:8px;">Click a node to filter the live feed. Event locations remain township-level where appropriate; protected civilian sites are not exposed.</div>`;
+    }
+
+    function renderFeed() {
+      if (!snapshot) return;
+      const el = document.getElementById('feedList');
+      if (activeTab === 'analytics') { renderAnalyticsTab(el); return; }
+      if (activeTab === 'entity_graph') { renderEntityGraphTab(el); return; }
+      if (activeTab === 'infra') { renderInfraTab(el); return; }
+      if (activeTab === 'xosint') { renderXOsintTab(el); return; }
+
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+      const lang = document.getElementById('langFilter').value;
+      const cat = document.getElementById('catFilter').value;
+      const st = document.getElementById('stateFilter').value;
+      const bookmarkIds = new Set((snapshot.bookmarks || []).map(b => b.item_id));
+
+      if (activeTab === 'manual') {
+        const logs = (snapshot.manual_incidents || []).filter(inc => {
+          if (st !== 'all' && inc.state !== st) return false;
+          if (q && !(`${inc.title} ${inc.township} ${inc.state} ${inc.source_note}`.toLowerCase().includes(q))) return false;
+          return true;
+        });
+        if (!logs.length) {
+          el.innerHTML = '<div class="empty-state">No personal incidents logged yet. Click <b>+ Log Incident</b> to record sightings from local channels.</div>';
+          return;
+        }
+        el.innerHTML = logs.map(inc => `
+      <div class="feed-card" style="border-left-color:var(--green);">
+        <div class="card-top">
+          <span class="badge">${esc(inc.category)}</span>
+          <span class="badge" style="background:rgba(52,211,153,0.16);color:#6ee7b7;">${inc.verified ? 'VERIFIED' : 'UNVERIFIED'}</span>
+        </div>
+        <div class="card-title">${esc(inc.title)}</div>
+        <div class="card-summary">${esc(inc.source_note || 'No analyst notes')}</div>
+        <div class="card-meta">
+          <span>${esc(inc.township || inc.state || 'Myanmar')} • ${esc(inc.event_date)}</span>
+          <span>Burned: ${inc.burned_houses || 0} | Casualties: ${inc.casualties || 0}</span>
+        </div>
+        <div class="card-actions">
+          ${inc.lat ? `<button class="mini-btn" onclick="focusRegion(${inc.lat}, ${inc.lon}, 10, 'manual-${inc.id}')">Locate</button>` : ''}
+          <button class="mini-btn" onclick="editIncident(${inc.id})">Edit</button>
+          <button class="mini-btn" onclick="toggleVerifyIncident(${inc.id})">${inc.verified ? 'Unverify' : 'Verify'}</button>
+          <button class="mini-btn" onclick="deleteIncident(${inc.id})">Delete</button>
+        </div>
+      </div>
+    `).join('');
+        return;
+      }
+
+      if (activeTab === 'bookmarks') {
+        const bms = (snapshot.bookmarks || []).filter(b => !q || `${b.title} ${b.analyst_note} ${b.location}`.toLowerCase().includes(q));
+        if (!bms.length) {
+          el.innerHTML = '<div class="empty-state">No saved reports yet. Click <b>Save</b> on any live report to bookmark it with personal notes.</div>';
+          return;
+        }
+        el.innerHTML = bms.map(b => `
+      <div class="feed-card" style="border-left-color:var(--accent);">
+        <div class="card-top">
+          <span class="badge">${esc(b.category)}</span>
+          <span style="font-size:11px;color:var(--dim);">${esc(b.source)}</span>
+        </div>
+        <div class="card-title">${esc(b.title)}</div>
+        ${b.analyst_note ? `<div class="card-summary" style="color:#a5f3fc;">Note: ${esc(b.analyst_note)}</div>` : ''}
+        <div class="card-meta"><span>${esc(b.location || 'Myanmar')}</span><span>${esc(fmtDate(b.published))}</span></div>
+        <div class="card-actions">
+          ${b.url ? `<a class="mini-btn" href="${esc(b.url)}" target="_blank" rel="noopener">Read ↗</a>` : ''}
+          <button class="mini-btn" onclick="openBookmarkModal('${esc(b.item_id)}', true)">Edit Note</button>
+          <button class="mini-btn" onclick="removeBookmark('${esc(b.item_id)}')">Remove</button>
+        </div>
+      </div>
+    `).join('');
+        return;
+      }
+
+      // Live OSINT Feed
+      const items = (snapshot.feed_items || []).filter(item => {
+        if (cat !== 'all' && item.category !== cat && !(item.matched_categories || []).includes(cat)) return false;
+        if (lang !== 'all' && item.lang !== lang) return false;
+        if (st !== 'all' && item.geo?.state !== st) return false;
+        if (q) {
+          const hay = `${item.title} ${item.summary} ${item.source_name} ${item.geo?.location || ''} ${item.geo?.state || ''} ${(item.actors || []).join(' ')}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      if (!items.length) {
+        el.innerHTML = '<div class="empty-state">No OSINT items match the active filters.</div>';
+        return;
+      }
+
+      el.innerHTML = items.slice(0, 120).map(item => {
+        const isSaved = bookmarkIds.has(item.id);
+        const geo = item.geo;
+        const translation = translationCache.get(item.id);
+        const translationIsPending = translationPending.has(item.id);
+        const statsParts = [];
+        if (item.burned_houses) statsParts.push(`${item.burned_houses} houses burned`);
+        if (item.reported_killed) statsParts.push(`${item.reported_killed} killed`);
+        const wlHits = (item.watchlist_hits || []).length
+          ? `<span class="badge" style="background:rgba(255,59,59,0.2);color:#fca5a5;">WATCHLIST: ${esc(item.watchlist_hits.join(', '))}</span>`
+          : '';
+        return `
+      <div class="feed-card" data-reading-id="${esc(item.id)}" tabindex="0" role="button" aria-label="Open reading view: ${esc(item.title)}" style="border-left-color:${item.color || 'var(--accent)'};">
+        <div class="card-top">
+          <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">
+            <span class="badge" style="background:${item.color}22;color:${item.color};">${esc(item.category_label)}</span>
+            ${geo ? `<span class="badge">${esc(geo.location)}</span>` : ''}
+            ${wlHits}
+          </div>
+          <span style="font-size:10.5px;color:var(--dim);font-family:var(--mono);">${esc((item.lang || 'en').toUpperCase())}</span>
+        </div>
+        <div class="card-title">${translation ? esc(translation.title_my) + '<span class="translation-label">မြန်မာဘာသာပြန်</span>' : esc(item.title)}</div>
+        ${translation && translation.title_my !== item.title ? `<div class="original-text">Original: ${esc(item.title)}</div>` : ''}
+        ${translation ? (translation.summary_my ? `<div class="card-summary">${esc(translation.summary_my)}</div>` : '') : (item.summary ? `<div class="card-summary">${esc(item.summary)}</div>` : '')}
+        ${translation && item.summary && translation.summary_my !== item.summary ? `<div class="original-text">Original: ${esc(item.summary)}</div>` : ''}
+        ${translationIsPending ? '<div class="translation-pending">Translating to Burmese…</div>' : ''}
+        ${item.coverage ? `<div style="font-size:10.5px;color:var(--dim);margin-top:5px;">Coverage: ${esc(item.coverage)}</div>` : ''}
+        <div class="card-meta">
+          <span>${item.source_url ? `<a href="${esc(item.source_url)}" target="_blank" rel="noopener">${esc(item.source_name)} ↗</a>` : esc(item.source_name)}${(item.actors || []).length ? ' • ' + esc(item.actors.slice(0, 2).join(', ')) : ''}</span>
+          <span>${esc(fmtDate(item.published))}</span>
+        </div>
+        ${statsParts.length ? `<div style="font-size:11px;color:#fda4af;font-family:var(--mono);">${esc(statsParts.join(' • '))}</div>` : ''}
+        <div class="card-actions">
+          ${item.url ? `<a class="mini-btn" href="${esc(item.url)}" target="_blank" rel="noopener">Source ↗</a>` : ''}
+          ${geo ? `<button class="mini-btn" onclick="focusRegion(${geo.lat}, ${geo.lon}, 10, '${esc(item.id)}')">Zoom Map</button>` : ''}
+          <button class="mini-btn" onclick="prefillIncidentFromFeed('${esc(item.id)}')">Log Report</button>
+          <button class="mini-btn ${isSaved ? 'saved' : ''}" onclick="openBookmarkModal('${esc(item.id)}', false)">${isSaved ? 'Saved ✓' : 'Save'}</button>
+        </div>
+      </div>
+    `;
+      }).join('');
+      requestBurmeseTranslations(items.slice(0, 20));
+    }
+
+    function setupReadingInteractions() {
+      const feed = document.getElementById('feedList');
+      if (!feed || feed.dataset.readingBound) return;
+      feed.dataset.readingBound = 'true';
+      const openFromCard = (card) => {
+        if (card?.dataset.readingId) openReadingModal(card.dataset.readingId);
+      };
+      feed.addEventListener('click', (event) => {
+        if (event.target.closest('a, button, input, select, textarea, label')) return;
+        openFromCard(event.target.closest('[data-reading-id]'));
+      });
+      feed.addEventListener('keydown', (event) => {
+        if ((event.key === 'Enter' || event.key === ' ') && event.target.closest('[data-reading-id]')) {
+          event.preventDefault();
+          openFromCard(event.target.closest('[data-reading-id]'));
+        }
+      });
+    }
+
+    // ---------------------------------------------------------------------------
+    // Data Fetching & SSE
+    // ---------------------------------------------------------------------------
+    async function loadGazetteer() {
+      const res = await fetch('/api/gazetteer');
+      gazetteer = await res.json();
+      const dl = document.getElementById('townshipDatalist');
+      dl.innerHTML = (gazetteer.townships || []).map(t => `<option value="${esc(t.name)}">${esc(t.state)}</option>`).join('');
+      const sf = document.getElementById('stateFilter');
+      Object.keys(gazetteer.states || {}).forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s;
+        opt.textContent = s;
+        sf.appendChild(opt);
+      });
+    }
+
+    async function refreshSnapshot(force = false) {
+      const btn = document.getElementById('refreshBtn');
+      btn.classList.add('is-syncing');
+      btn.setAttribute('aria-busy', 'true');
+      btn.textContent = 'Syncing…';
+      try {
+        const res = await fetch('/api/snapshot' + (force ? '?force=1' : ''));
+        snapshot = await res.json();
+        applySnapshot();
+      } catch (err) {
+        document.getElementById('connDot').classList.add('err');
+        document.getElementById('lastSync').textContent = 'ERROR';
+      } finally {
+        btn.textContent = 'Refresh';
+        btn.classList.remove('is-syncing');
+        btn.setAttribute('aria-busy', 'false');
+      }
+    }
+
+    function applySnapshot() {
+      if (!snapshot) return;
+      translationFailed.clear();
+      translationFailureToastShown = false;
+      document.getElementById('connDot').classList.remove('err');
+      document.getElementById('lastSync').textContent = fmtDate(snapshot.timestamp);
+      updateTranslateToggle();
+      renderTelemetry();
+      renderSubjectRail();
+      renderLayersSidebar();
+      renderMap();
+      renderKpisAndStates();
+      renderFeed();
+    }
+
+    function connectSSE() {
+      const es = new EventSource('/api/stream');
+      es.onmessage = (e) => {
+        try {
+          const data = JSON.parse(e.data);
+          if (!data.error) {
+            snapshot = data;
+            applySnapshot();
+          }
+        } catch (_) { }
+      };
+      es.onerror = () => {
+        document.getElementById('connDot').classList.add('err');
+      };
+    }
+
+    // ---------------------------------------------------------------------------
+    // Actions: Incidents, Bookmarks, AOIs, Brief, Settings
+    // ---------------------------------------------------------------------------
+    function openIncidentModal() {
+      editingIncidentId = null;
+      document.getElementById('incModalTitle').textContent = 'Log Personal OSINT Incident (Airstrike / Arson / Troops)';
+      document.getElementById('incSubmitBtn').textContent = 'Save Incident to Local DB';
+      document.getElementById('incTitle').value = '';
+      document.getElementById('incCategory').value = 'airstrike';
+      document.getElementById('incDate').value = new Date().toISOString().slice(0, 10);
+      document.getElementById('incTownship').value = '';
+      document.getElementById('incState').value = '';
+      document.getElementById('incLat').value = '';
+      document.getElementById('incLon').value = '';
+      document.getElementById('incBurned').value = 0;
+      document.getElementById('incCasualties').value = 0;
+      document.getElementById('incUrl').value = '';
+      document.getElementById('incNote').value = '';
+      document.getElementById('incidentModal').classList.add('open');
+    }
+
+    function editIncident(id) {
+      const inc = (snapshot?.manual_incidents || []).find(x => x.id === id);
+      if (!inc) return;
+      editingIncidentId = id;
+      document.getElementById('incModalTitle').textContent = `Edit Analyst Incident #${id}`;
+      document.getElementById('incSubmitBtn').textContent = 'Update Incident';
+      document.getElementById('incTitle').value = inc.title || '';
+      document.getElementById('incCategory').value = inc.category || 'military_column';
+      document.getElementById('incDate').value = (inc.event_date || '').slice(0, 10);
+      document.getElementById('incTownship').value = inc.township || '';
+      document.getElementById('incState').value = inc.state || '';
+      document.getElementById('incLat').value = inc.lat ?? '';
+      document.getElementById('incLon').value = inc.lon ?? '';
+      document.getElementById('incBurned').value = inc.burned_houses || 0;
+      document.getElementById('incCasualties').value = inc.casualties || 0;
+      document.getElementById('incUrl').value = inc.source_url || '';
+      document.getElementById('incNote').value = inc.source_note || '';
+      document.getElementById('incidentModal').classList.add('open');
+    }
+
+    function prefillIncidentFromFeed(itemId) {
+      const item = (snapshot?.feed_items || []).find(i => i.id === itemId);
+      if (!item) return;
+      closeReadingModal();
+      openIncidentModal();
+      document.getElementById('incTitle').value = item.title || '';
+      document.getElementById('incCategory').value = item.category === 'politics_affairs' ? 'humanitarian' : (item.category || 'military_column');
+      document.getElementById('incDate').value = (item.published || '').slice(0, 10) || new Date().toISOString().slice(0, 10);
+      if (item.geo) {
+        document.getElementById('incTownship').value = item.geo.precision === 'township' ? item.geo.location : '';
+        document.getElementById('incState').value = item.geo.state || '';
+        document.getElementById('incLat').value = item.geo.lat ?? '';
+        document.getElementById('incLon').value = item.geo.lon ?? '';
+      }
+      document.getElementById('incBurned').value = item.burned_houses || 0;
+      document.getElementById('incCasualties').value = item.reported_killed || 0;
+      document.getElementById('incUrl').value = item.url || '';
+      document.getElementById('incNote').value = `Logged from ${item.source_name}. ${(item.actors || []).length ? 'Actors: ' + item.actors.join(', ') : ''}`.trim();
+    }
+
+    function openReadingModal(itemId) {
+      const item = (snapshot?.feed_items || []).find(i => i.id === itemId);
+      if (!item) return;
+      readingItemId = itemId;
+      const translation = translationCache.get(item.id);
+      const title = translation?.title_my || item.title || 'Untitled report';
+      const summary = translation?.summary_my || item.summary || 'No summary available.';
+      const original = translation && (translation.title_my !== item.title || translation.summary_my !== item.summary);
+      const geo = item.geo || {};
+      const stats = [];
+      if (item.burned_houses) stats.push(`${item.burned_houses} houses burned`);
+      if (item.reported_killed) stats.push(`${item.reported_killed} killed`);
+      if ((item.watchlist_hits || []).length) stats.push(`Watchlist: ${item.watchlist_hits.join(', ')}`);
+      const coverage = typeof item.coverage === 'string' ? item.coverage : (item.coverage ? JSON.stringify(item.coverage) : 'Standard OSINT feed coverage');
+      document.getElementById('readingModalTitle').textContent = item.category_label || 'News reading view';
+      document.getElementById('readingModalBody').innerHTML = `
+        <div class="reading-meta"><span class="badge" style="background:${item.color || 'var(--accent)'}22;color:${item.color || 'var(--accent)'};">${esc(item.category_label || item.category || 'Report')}</span><span>${esc(geo.location || geo.state || 'Myanmar')}</span><span>${esc(fmtDate(item.published))}</span></div>
+        <h2 class="reading-headline">${esc(title)}</h2>
+        <div class="reading-summary">${esc(summary)}</div>
+        ${original ? `<div class="reading-original"><b>Original:</b><br>${esc(item.title || '')}${item.summary ? `<br><br>${esc(item.summary)}` : ''}</div>` : ''}
+        <div class="reading-meta"><span>Source: <b>${esc(item.source_name || 'Unknown')}</b></span><span>Coverage: ${esc(coverage)}</span></div>
+        ${item.actors?.length ? `<div class="reading-meta">Actors: ${esc(item.actors.join(', '))}</div>` : ''}
+        ${stats.length ? `<div class="reading-stats">${esc(stats.join(' • '))}</div>` : ''}
+      `;
+      document.getElementById('readingModalFoot').innerHTML = `
+        ${item.url ? `<a class="mini-btn" href="${esc(item.url)}" target="_blank" rel="noopener">Open Source ↗</a>` : ''}
+        ${geo.lat != null && geo.lon != null ? `<button class="mini-btn" onclick="closeReadingModal(); focusRegion(${geo.lat}, ${geo.lon}, 10, '${esc(item.id)}')">Zoom Map</button>` : ''}
+        <button class="mini-btn" onclick="prefillIncidentFromFeed('${esc(item.id)}')">Log Report</button>
+        <button class="mini-btn" onclick="closeReadingModal(); openBookmarkModal('${esc(item.id)}', false)">Save</button>
+      `;
+      const modal = document.getElementById('readingModal');
+      modal.classList.add('open');
+      modal.setAttribute('aria-hidden', 'false');
+      document.getElementById('readingModalClose').focus();
+    }
+
+    function closeReadingModal() {
+      const modal = document.getElementById('readingModal');
+      if (!modal) return;
+      modal.classList.remove('open');
+      modal.setAttribute('aria-hidden', 'true');
+      readingItemId = null;
+    }
+
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+    function onTownshipPick() {
+      const val = document.getElementById('incTownship').value.trim().toLowerCase();
+      const match = (gazetteer?.townships || []).find(t => t.name.toLowerCase() === val);
+      if (match) {
+        document.getElementById('incState').value = match.state;
+        document.getElementById('incLat').value = match.lat;
+        document.getElementById('incLon').value = match.lon;
+      }
+    }
+
+    async function submitIncident() {
+      const payload = {
+        title: document.getElementById('incTitle').value.trim(),
+        category: document.getElementById('incCategory').value,
+        event_date: document.getElementById('incDate').value,
+        township: document.getElementById('incTownship').value.trim(),
+        state: document.getElementById('incState').value.trim(),
+        lat: document.getElementById('incLat').value ? Number(document.getElementById('incLat').value) : null,
+        lon: document.getElementById('incLon').value ? Number(document.getElementById('incLon').value) : null,
+        burned_houses: Number(document.getElementById('incBurned').value || 0),
+        casualties: Number(document.getElementById('incCasualties').value || 0),
+        source_url: document.getElementById('incUrl').value.trim(),
+        source_note: document.getElementById('incNote').value.trim(),
+      };
+      if (!payload.title) return toast('Please enter a headline/summary.', 'err');
+      const url = editingIncidentId ? `/api/incidents/${editingIncidentId}` : '/api/incidents';
+      const method = editingIncidentId ? 'PATCH' : 'POST';
+      const res = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        closeModal('incidentModal');
+        toast(editingIncidentId ? 'Incident updated.' : 'Incident logged to local DB.', 'ok');
+        editingIncidentId = null;
+        await refreshSnapshot(false);
+      } else {
+        toast('Failed to save incident.', 'err');
+      }
+    }
+
+    async function toggleVerifyIncident(id) {
+      await fetch(`/api/incidents/${id}/verify`, { method: 'POST' });
+      toast('Incident verification updated.', 'ok');
+      await refreshSnapshot(false);
+    }
+    async function deleteIncident(id) {
+      if (!confirm('Delete this logged incident?')) return;
+      await fetch(`/api/incidents/${id}`, { method: 'DELETE' });
+      toast('Incident deleted.');
+      await refreshSnapshot(false);
+    }
+
+    function openBookmarkModal(itemId, isExisting) {
+      pendingBookmarkItemId = itemId;
+      const existing = (snapshot?.bookmarks || []).find(b => b.item_id === itemId);
+      const item = (snapshot?.feed_items || []).find(i => i.id === itemId);
+      const rec = isExisting ? existing : (item || existing);
+      if (!rec) return;
+      document.getElementById('bmPreviewTitle').textContent = rec.title || '';
+      document.getElementById('bmPreviewMeta').textContent = isExisting
+        ? `${rec.source || ''} • ${rec.location || 'Myanmar'}`
+        : `${rec.source_name || ''} • ${rec.geo ? rec.geo.location : 'Myanmar'}`;
+      document.getElementById('bmNoteInput').value = existing?.analyst_note || '';
+      document.getElementById('bookmarkModal').classList.add('open');
+    }
+
+    async function submitBookmark() {
+      if (!pendingBookmarkItemId) return;
+      const existing = (snapshot?.bookmarks || []).find(b => b.item_id === pendingBookmarkItemId);
+      const item = (snapshot?.feed_items || []).find(i => i.id === pendingBookmarkItemId);
+      const note = document.getElementById('bmNoteInput').value.trim();
+      const payload = item ? {
+        item_id: item.id,
+        title: item.title,
+        category: item.category_label,
+        source: item.source_name,
+        url: item.url,
+        published: item.published,
+        location: item.geo ? `${item.geo.location} (${item.geo.state})` : 'Myanmar',
+        analyst_note: note,
+      } : {
+        item_id: existing.item_id,
+        title: existing.title,
+        category: existing.category,
+        source: existing.source,
+        url: existing.url,
+        published: existing.published,
+        location: existing.location,
+        analyst_note: note,
+      };
+      await fetch('/api/bookmarks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      closeModal('bookmarkModal');
+      toast('Report bookmarked.', 'ok');
+      await refreshSnapshot(false);
+    }
+
+    async function removeBookmark(itemId) {
+      await fetch(`/api/bookmarks/${encodeURIComponent(itemId)}`, { method: 'DELETE' });
+      toast('Bookmark removed.');
+      await refreshSnapshot(false);
+    }
+
+    function downloadEventsCsv() {
+      const cat = document.getElementById('catFilter').value;
+      const st = document.getElementById('stateFilter').value;
+      const params = new URLSearchParams({ format: 'csv', category: cat, state: st });
+      window.location.href = `/api/export/events?${params.toString()}`;
+      toast('Exporting events CSV…', 'ok');
+    }
+
+    // Watch Zones (AOIs)
+    async function openAoiModal() {
+      document.getElementById('aoiModal').classList.add('open');
+      document.getElementById('aoiBriefOut').style.display = 'none';
+      renderAoiList();
+    }
+
+    function renderAoiList() {
+      const el = document.getElementById('aoiList');
+      const aois = snapshot?.aois || [];
+      el.innerHTML = aois.length ? aois.map(a => `
+    <div class="info-card" style="flex-direction:row;align-items:center;justify-content:space-between;">
+      <div>
+        <b>${esc(a.name)}</b> <span style="font-family:var(--mono);font-size:11px;color:var(--dim);">(${a.lat.toFixed(2)}, ${a.lon.toFixed(2)} • ${a.radius_km} km)</span>
+      </div>
+      <div style="display:flex;gap:5px;">
+        <button class="mini-btn" onclick="focusRegion(${a.lat}, ${a.lon}, 8); closeModal('aoiModal');">Focus</button>
+        <button class="mini-btn" onclick="fetchAoiBrief('${esc(a.name)}')">AOI Brief</button>
+        <button class="mini-btn" onclick="deleteAoi('${esc(a.name)}')">Delete</button>
+      </div>
+    </div>
+  `).join('') : '<div class="empty-state">No Watch Zones defined.</div>';
+    }
+
+    async function createAoi() {
+      const name = document.getElementById('aoiName').value.trim();
+      const lat = Number(document.getElementById('aoiLat').value);
+      const lon = Number(document.getElementById('aoiLon').value);
+      const radius_km = Number(document.getElementById('aoiRadius').value || 50);
+      const res = await fetch('/api/aois', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, lat, lon, radius_km }),
+      });
+      const data = await res.json();
+      if (!res.ok) return toast(data.error || 'Failed to create Watch Zone', 'err');
+      toast(`Watch Zone "${name}" created.`, 'ok');
+      await refreshSnapshot(false);
+      renderAoiList();
+    }
+
+    async function seedDefaultAois() {
+      await fetch('/api/aois/seed', { method: 'POST' });
+      toast('Default Myanmar watch zones restored.', 'ok');
+      await refreshSnapshot(false);
+      renderAoiList();
+    }
+
+    async function deleteAoi(name) {
+      await fetch(`/api/aois/${encodeURIComponent(name)}`, { method: 'DELETE' });
+      toast(`Watch Zone "${name}" removed.`);
+      await refreshSnapshot(false);
+      renderAoiList();
+    }
+
+    async function fetchAoiBrief(name) {
+      const out = document.getElementById('aoiBriefOut');
+      const txt = document.getElementById('aoiBriefText');
+      out.style.display = 'block';
+      txt.textContent = `Running world-intel-mcp multi-domain sweep for ${name}…`;
+      const res = await fetch(`/api/aois/${encodeURIComponent(name)}/brief`);
+      const data = await res.json();
+      txt.textContent = data.brief || JSON.stringify(data, null, 2);
+    }
+
+    // Situation Brief
+    async function openBriefModal() {
+      document.getElementById('briefModal').classList.add('open');
+      document.getElementById('briefContent').textContent = 'Generating Situation Brief…';
+      const res = await fetch('/api/brief?format=json');
+      const data = await res.json();
+      document.getElementById('briefContent').textContent = data.markdown || '';
+    }
+
+    function copyBrief() {
+      navigator.clipboard.writeText(document.getElementById('briefContent').textContent);
+      toast('Situation Brief copied to clipboard.', 'ok');
+    }
+
+    // Settings & Sources
+    function openSettingsModal() {
+      document.getElementById('settingsModal').classList.add('open');
+      renderSettingsModal();
+    }
+
+    function renderSettingsModal() {
+      const keys = snapshot?.sources_health?.keys || {};
+      document.getElementById('st-firms').textContent = keys.nasa_firms ? '(CONFIGURED)' : '(NOT SET)';
+      document.getElementById('st-acled').textContent = keys.acled ? '(CONFIGURED)' : '(NOT SET)';
+      document.getElementById('st-ucdp').textContent = keys.ucdp ? '(CONFIGURED)' : '(NOT SET)';
+
+      const kws = snapshot?.watchlist_keywords || [];
+      document.getElementById('kwChips').innerHTML = kws.map(k => `
+    <span class="kw-chip ${k.enabled ? '' : 'off'}">
+      <button onclick="toggleKeyword(${k.id})" title="Click to toggle">${esc(k.keyword)}</button>
+      <button onclick="deleteKeyword(${k.id})" style="color:#fca5a5;font-weight:700;" title="Delete">×</button>
+    </span>
+  `).join('');
+
+      const feeds = snapshot?.custom_feeds || [];
+      document.getElementById('customFeedList').innerHTML = feeds.length ? feeds.map(f => `
+    <div class="info-card" style="flex-direction:row;justify-content:space-between;align-items:center;opacity:${f.enabled ? 1 : 0.55};">
+      <span><b>${esc(f.name)}</b> (${esc(f.lang)}) — ${esc(f.url)}</span>
+      <div style="display:flex;gap:5px;">
+        <button class="mini-btn" onclick="toggleCustomFeed(${f.id})">${f.enabled ? 'Pause' : 'Resume'}</button>
+        <button class="mini-btn" onclick="deleteCustomFeed(${f.id})">Remove</button>
+      </div>
+    </div>
+      `).join('') : '<div style="font-size:11.5px;color:var(--dim);">No custom feeds added yet.</div>';
+
+      const catalog = snapshot?.sources_health?.source_catalog || [];
+      document.getElementById('sourceCatalog').innerHTML = catalog.length ? catalog.map(source => `
+        <div class="info-card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <span><b>${esc(source.name)}</b><br/><small style="color:var(--dim);">${esc(source.kind || 'source')} · ${esc(source.status || 'unknown')}</small></span>
+          ${source.url ? `<a class="mini-btn" href="${esc(source.url)}" target="_blank" rel="noopener">Open ↗</a>` : ''}
+        </div>
+      `).join('') : '<div style="font-size:11.5px;color:var(--dim);">Source catalog will appear after the first live cycle.</div>';
+
+      document.getElementById('sourceHealthBox').textContent = JSON.stringify(snapshot?.sources_health || {}, null, 2);
+    }
+
+    async function saveApiKeys() {
+      const body = {};
+      const f = document.getElementById('keyFirms').value.trim();
+      const ae = document.getElementById('keyAcledEmail').value.trim();
+      const ap = document.getElementById('keyAcledPass').value.trim();
+      const uc = document.getElementById('keyUcdp').value.trim();
+      if (f) body.NASA_FIRMS_API_KEY = f;
+      if (ae) body.ACLED_EMAIL = ae;
+      if (ap) body.ACLED_PASSWORD = ap;
+      if (uc) body.UCDP_ACCESS_TOKEN = uc;
+      await fetch('/api/settings/keys', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      toast('API keys saved. Refreshing sources…', 'ok');
+      await refreshSnapshot(true);
+      renderSettingsModal();
+    }
+
+    async function addKeyword() {
+      const kw = document.getElementById('newKwInput').value.trim();
+      const cat = document.getElementById('newKwCategory').value;
+      if (!kw) return;
+      await fetch('/api/keywords', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ keyword: kw, category: cat }),
+      });
+      document.getElementById('newKwInput').value = '';
+      toast(`Keyword "${kw}" added.`, 'ok');
+      await refreshSnapshot(false);
+      renderSettingsModal();
+    }
+
+    async function toggleKeyword(id) {
+      await fetch(`/api/keywords/${id}/toggle`, { method: 'POST' });
+      await refreshSnapshot(false);
+      renderSettingsModal();
+    }
+
+    async function deleteKeyword(id) {
+      await fetch(`/api/keywords/${id}`, { method: 'DELETE' });
+      await refreshSnapshot(false);
+      renderSettingsModal();
+    }
+
+    async function addCustomFeed() {
+      const name = document.getElementById('newFeedName').value.trim();
+      const url = document.getElementById('newFeedUrl').value.trim();
+      const lang = document.getElementById('newFeedLang').value;
+      if (!name || !url) return;
+      const res = await fetch('/api/feeds', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, url, lang }),
+      });
+      if (!res.ok) return toast('Invalid feed name or URL', 'err');
+      document.getElementById('newFeedName').value = '';
+      document.getElementById('newFeedUrl').value = '';
+      toast(`Feed "${name}" added.`, 'ok');
+      await refreshSnapshot(true);
+      renderSettingsModal();
+    }
+
+    async function toggleCustomFeed(id) {
+      await fetch(`/api/feeds/${id}/toggle`, { method: 'POST' });
+      await refreshSnapshot(false);
+      renderSettingsModal();
+    }
+
+    async function deleteCustomFeed(id) {
+      await fetch(`/api/feeds/${id}`, { method: 'DELETE' });
+      await refreshSnapshot(false);
+      renderSettingsModal();
+    }
+
+    // ---------------------------------------------------------------------------
+    // Boot
+    // ---------------------------------------------------------------------------
+    (async () => {
+      setupReadingInteractions();
+      await loadGazetteer();
+      await refreshSnapshot(false);
+      connectSSE();
+    })();
+  </script>
+</body>
+
+</html>

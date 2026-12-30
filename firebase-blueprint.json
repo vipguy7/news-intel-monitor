@@ -1,0 +1,99 @@
+{
+  "entities": {
+    "AnalystIncident": {
+      "title": "AnalystIncident",
+      "description": "End-to-end encrypted analyst conflict incident record owned by a signed-in user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "enum": ["airstrike", "village_arson", "military_column", "artillery_drone", "humanitarian", "politics_affairs"] },
+        "state": { "type": "string", "maxLength": 80 },
+        "eventDate": { "type": "string", "minLength": 10, "maxLength": 32 },
+        "verified": { "type": "boolean" },
+        "cipherEnvelope": { "type": "string", "minLength": 10, "maxLength": 16000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "category", "state", "eventDate", "verified", "cipherEnvelope", "createdAt", "updatedAt"]
+    },
+    "EncryptedBookmark": {
+      "title": "EncryptedBookmark",
+      "description": "End-to-end encrypted news bookmark and analyst note.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "maxLength": 40 },
+        "cipherEnvelope": { "type": "string", "minLength": 10, "maxLength": 16000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "itemId", "category", "cipherEnvelope", "createdAt", "updatedAt"]
+    },
+    "WatchZone": {
+      "title": "WatchZone",
+      "description": "Geographic Area of Interest (AOI) monitored for conflict convergence.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "lat": { "type": "number" },
+        "lon": { "type": "number" },
+        "radiusKm": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "label", "lat", "lon", "radiusKm", "createdAt", "updatedAt"]
+    },
+    "UserVault": {
+      "title": "UserVault",
+      "description": "Encrypted user preferences, watchlist keywords, and custom feed list.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cipherEnvelope": { "type": "string", "minLength": 10, "maxLength": 24000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "cipherEnvelope", "updatedAt"]
+    },
+    "PollingLog": {
+      "title": "PollingLog",
+      "description": "Saved feed polling cycle health log and AI agent recommendation.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["ok", "degraded", "rate_limited", "error"] },
+        "feedsOk": { "type": "number" },
+        "feedsFailed": { "type": "number" },
+        "itemsCount": { "type": "number" },
+        "durationMs": { "type": "number" },
+        "agentSummary": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "status", "feedsOk", "feedsFailed", "itemsCount", "durationMs", "agentSummary", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/incidents/{incidentId}": {
+      "schema": { "$ref": "AnalystIncident" },
+      "description": "Private encrypted analyst incidents"
+    },
+    "/users/{userId}/bookmarks/{bookmarkId}": {
+      "schema": { "$ref": "EncryptedBookmark" },
+      "description": "Private encrypted bookmarks and analyst notes"
+    },
+    "/users/{userId}/aois/{aoiId}": {
+      "schema": { "$ref": "WatchZone" },
+      "description": "Private geographic watch zones"
+    },
+    "/users/{userId}/preferences/{prefId}": {
+      "schema": { "$ref": "UserVault" },
+      "description": "Private encrypted keywords and user preferences vault"
+    },
+    "/users/{userId}/pollingLogs/{logId}": {
+      "schema": { "$ref": "PollingLog" },
+      "description": "Private feed polling health logs"
+    }
+  }
+}

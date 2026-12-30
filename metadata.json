@@ -1,0 +1,8 @@
+{
+  "name": "Myanmar Conflict Monitor",
+  "description": "Real-time OSINT conflict monitoring dashboard for Myanmar with Google Maps geographical trends, Recharts telemetry, clustering analysis, Burmese translation, E2E encryption, offline PWA caching, and AI health pooling.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
