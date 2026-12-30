@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Activity,
   Copy,
@@ -7,7 +7,7 @@ import {
   Loader2,
   RefreshCw,
 } from 'lucide-react';
-import type { AgentHealthReport, DashboardSnapshot } from '../types.ts';
+import type { AgentHealthReport, DashboardSnapshot, ModelPoolStatus } from '../types.ts';
 
 interface SourcesHealthPanelProps {
   snapshot: DashboardSnapshot | null;
@@ -58,12 +58,32 @@ export const SourcesHealthPanel: React.FC<SourcesHealthPanelProps> = ({
   agentBusy,
 }) => {
   const [copiedSnippet, setCopiedSnippet] = useState(false);
+  const [livePool, setLivePool] = useState<ModelPoolStatus | null>(null);
 
   const report = agentReport ?? snapshot?.agentHealth ?? null;
+  const rotationPool = report?.rotationPool ?? livePool;
   const runs = snapshot?.sourcesHealth.runs ?? [];
   const xSources = snapshot?.sourcesHealth.xOsintSources ?? [];
   const telegramSources = snapshot?.sourcesHealth.telegramCandidates ?? [];
   const catalog = snapshot?.sourcesHealth.sourceCatalog ?? [];
+
+  useEffect(() => {
+    if (report?.rotationPool) return;
+    let active = true;
+    fetch('/api/ai/status')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { rotationPool?: ModelPoolStatus } | null) => {
+        if (active && data?.rotationPool) {
+          setLivePool(data.rotationPool);
+        }
+      })
+      .catch(() => {
+        // Ignore transient status fetch failures
+      });
+    return () => {
+      active = false;
+    };
+  }, [report?.rotationPool, agentBusy]);
 
   const handleCopySnippet = async () => {
     try {
@@ -155,6 +175,88 @@ export const SourcesHealthPanel: React.FC<SourcesHealthPanelProps> = ({
           </div>
         )}
       </section>
+
+      {/* Free-Tier AI Model Rotation Pool */}
+      {rotationPool && (
+        <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                Free-Tier AI Model Rotation Pool ({rotationPool.activeModels} ready)
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Round-robin rotation across Gemini and OpenAI lightweight models with automatic failover on rate limits · Window {rotationPool.windowMinutes}m · Used{' '}
+                <span className="font-mono tabular-nums">{rotationPool.totalWindowUsed}</span> /{' '}
+                <span className="font-mono tabular-nums">{rotationPool.totalWindowLimit}</span>
+              </p>
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              Server keys only: GEMINI_API_KEY · optional OPENAI_API_KEY
+            </p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 dark:bg-slate-950 text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                <tr>
+                  <th className="px-4 py-2.5 font-medium">Model</th>
+                  <th className="px-4 py-2.5 font-medium">Provider</th>
+                  <th className="px-4 py-2.5 font-medium">Status</th>
+                  <th className="px-4 py-2.5 font-medium text-right">Window Usage</th>
+                  <th className="px-4 py-2.5 font-medium text-right">Total Calls</th>
+                  <th className="px-4 py-2.5 font-medium text-right">Last Used</th>
+                  <th className="px-4 py-2.5 font-medium">Notes</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                {rotationPool.models.map((entry) => {
+                  const statusClass =
+                    entry.status === 'ready'
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : entry.status === 'cooldown'
+                      ? 'text-amber-600 dark:text-amber-400'
+                      : entry.status === 'limit_reached'
+                      ? 'text-rose-600 dark:text-rose-400'
+                      : 'text-slate-500 dark:text-slate-400';
+                  const statusText =
+                    entry.status === 'cooldown'
+                      ? `cooldown ${entry.cooldownRemainingSec}s`
+                      : entry.status.replace('_', ' ');
+                  return (
+                    <tr key={entry.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                      <td className="px-4 py-2.5 font-medium text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                        <span className="font-mono text-[11px]">{entry.model}</span>
+                        <span className="ml-2 text-[11px] font-normal text-slate-500 dark:text-slate-400">
+                          {entry.label}
+                        </span>
+                      </td>
+                      <td className="px-4 py-2.5 font-mono text-[11px] uppercase text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                        {entry.provider}
+                      </td>
+                      <td className={`px-4 py-2.5 font-mono text-[11px] font-semibold uppercase whitespace-nowrap ${statusClass}`}>
+                        {statusText}
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                        {entry.callsInWindow} / {entry.maxCallsPerWindow}
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                        {entry.totalCalls}
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                        {entry.lastUsedAt ? new Date(entry.lastUsedAt).toLocaleTimeString() : '—'}
+                      </td>
+                      <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400 max-w-xs truncate">
+                        {entry.status === 'unconfigured'
+                          ? `Set ${entry.provider.toUpperCase()}_API_KEY in server secrets`
+                          : entry.lastError || (entry.totalFailures > 0 ? `${entry.totalFailures} failed` : '—')}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       {/* Live Source Telemetry Table */}
       <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">

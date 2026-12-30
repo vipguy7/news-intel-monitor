@@ -41,6 +41,11 @@ import {
   type BudgetState,
   type FeedCircuitState,
 } from './src/lib/agentPolicy.ts';
+import {
+  ModelRotator,
+  type AiProvider,
+  type RotatableModelSpec,
+} from './src/lib/modelRouter.ts';
 import type {
   AgentHealthReport,
   AoiSitrep,
@@ -56,14 +61,21 @@ import type {
 const PORT = Number.parseInt(process.env.PORT || '3000', 10);
 const isProduction = process.env.NODE_ENV === 'production';
 
-// Initialize server-side Gemini client (API key stays strictly on the server)
+// Initialize server-side Gemini & OpenAI clients (keys stay strictly on the server)
 const geminiApiKey = process.env.GEMINI_API_KEY || '';
+const openaiApiKey = process.env.OPENAI_API_KEY || '';
 const ai = geminiApiKey
   ? new GoogleGenAI({
       apiKey: geminiApiKey,
       httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
     })
   : null;
+
+const availableProviders: Record<AiProvider, boolean> = {
+  gemini: Boolean(ai),
+  openai: Boolean(openaiApiKey),
+};
+const modelRotator = new ModelRotator();
 
 const xmlParser = new XMLParser({
   ignoreAttributes: false,
@@ -85,14 +97,116 @@ const translationCache = new Map<string, { titleMy: string; summaryMy: string; m
 let aiBudget: BudgetState = {
   timestamps: [],
   windowMs: 10 * 60 * 1000,
-  maxCalls: 60,
+  maxCalls: 100,
 };
 
 let snapshotCache: DashboardSnapshot | null = null;
 let lastUpstreamFetchMs = 0;
 let refreshInFlight: Promise<DashboardSnapshot> | null = null;
-let lastAgentNarrative: { summary: string; generatedAt: string; aiEnhanced: boolean } | null = null;
+let lastAgentNarrative: { summary: string; generatedAt: string; aiEnhanced: boolean; model?: string } | null = null;
 let lastAgentNarrativeMs = 0;
+
+interface RotationTaskOptions {
+  systemInstruction: string;
+  input: string;
+  jsonArraySchema?: Record<string, unknown>;
+}
+
+async function callSingleModel(spec: RotatableModelSpec, opts: RotationTaskOptions): Promise<string> {
+  if (spec.provider === 'gemini') {
+    if (!ai) throw new Error('Gemini API key not configured');
+    const interaction = await ai.interactions.create({
+      model: spec.model,
+      store: false,
+      system_instruction: opts.systemInstruction,
+      input: opts.input,
+      generation_config: { thinking_level: 'low' },
+      ...(opts.jsonArraySchema
+        ? {
+            response_format: {
+              type: 'text' as const,
+              mime_type: 'application/json' as const,
+              schema: opts.jsonArraySchema,
+            },
+          }
+        : {}),
+    });
+    const out = interaction.output_text?.trim();
+    if (!out) throw new Error(`Empty response from ${spec.model}`);
+    return out;
+  }
+
+  // OpenAI Chat Completions (server-side fetch, no extra dependency)
+  if (!openaiApiKey) throw new Error('OpenAI API key not configured');
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 18_000);
+  try {
+    const sys = opts.jsonArraySchema
+      ? `${opts.systemInstruction}\nReturn a JSON object with a single key "items" containing the JSON array.`
+      : opts.systemInstruction;
+    const response = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      signal: controller.signal,
+      headers: {
+        Authorization: `Bearer ${openaiApiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: spec.model,
+        messages: [
+          { role: 'system', content: sys },
+          { role: 'user', content: opts.input },
+        ],
+        ...(opts.jsonArraySchema ? { response_format: { type: 'json_object' } } : {}),
+        max_completion_tokens: 4096,
+      }),
+    });
+    if (!response.ok) {
+      const errBody = await response.text().catch(() => '');
+      throw new Error(`OpenAI HTTP ${response.status}: ${errBody.slice(0, 140)}`);
+    }
+    const payload = (await response.json()) as {
+      choices?: Array<{ message?: { content?: string } }>;
+    };
+    const out = payload.choices?.[0]?.message?.content?.trim();
+    if (!out) throw new Error(`Empty response from ${spec.model}`);
+    return out;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function runWithModelRotation(opts: RotationTaskOptions): Promise<{
+  text: string;
+  model: string;
+  provider: AiProvider;
+  attempts: number;
+}> {
+  const attempted = new Set<string>();
+  const errors: string[] = [];
+
+  for (let i = 0; i < 6; i++) {
+    const candidates = modelRotator.getCandidates(availableProviders, attempted);
+    if (candidates.length === 0) break;
+    const spec = candidates[0];
+    attempted.add(spec.id);
+    try {
+      const text = await callSingleModel(spec, opts);
+      modelRotator.recordSuccess(spec.id);
+      return { text, model: spec.model, provider: spec.provider, attempts: i + 1 };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      modelRotator.recordFailure(spec.id, msg);
+      errors.push(`${spec.model}: ${msg}`);
+    }
+  }
+
+  throw new Error(
+    errors.length > 0
+      ? `All available free-tier models are temporarily limited (${errors.slice(0, 2).join('; ')})`
+      : 'No AI models are currently available (all configured models are in cooldown or at limit).'
+  );
+}
 
 // ---------------------------------------------------------------------------
 // Helpers & Input Sanitization
@@ -677,16 +791,18 @@ async function buildSnapshotFromUpstream(): Promise<DashboardSnapshot> {
     budgetLimit: aiBudget.maxCalls,
   });
 
+  const rotationPool = modelRotator.getStatus(availableProviders);
   const agentHealth: AgentHealthReport = {
     status: policy.status,
     recommendedPollMs: policy.recommendedPollMs,
-    upstreamBudgetUsed: aiBudget.timestamps.filter((t) => Date.now() - t < aiBudget.windowMs).length,
-    upstreamBudgetLimit: aiBudget.maxCalls,
-    windowMinutes: 10,
+    upstreamBudgetUsed: rotationPool.totalWindowUsed,
+    upstreamBudgetLimit: Math.max(aiBudget.maxCalls, rotationPool.totalWindowLimit),
+    windowMinutes: rotationPool.windowMinutes,
     activeBackoffFeeds: activeBackoffFeeds.slice(0, 8),
     summary: lastAgentNarrative?.summary || policy.reason,
     generatedAt: lastAgentNarrative?.generatedAt || new Date().toISOString(),
     aiEnhanced: lastAgentNarrative?.aiEnhanced ?? false,
+    rotationPool,
   };
 
   const burnedTotal = feedItems.reduce((acc, i) => acc + (i.burnedHouses || 0), 0);
@@ -782,13 +898,16 @@ async function getSnapshot(force = false): Promise<DashboardSnapshot> {
   const age = now - lastUpstreamFetchMs;
 
   if (snapshotCache && !force && age < UPSTREAM_REFRESH_TTL_MS) {
+    const rotationPool = modelRotator.getStatus(availableProviders, now);
     return {
       ...snapshotCache,
       fromCache: true,
       cacheAgeSec: Math.round(age / 1000),
       agentHealth: {
         ...snapshotCache.agentHealth,
-        upstreamBudgetUsed: aiBudget.timestamps.filter((t) => now - t < aiBudget.windowMs).length,
+        upstreamBudgetUsed: rotationPool.totalWindowUsed,
+        upstreamBudgetLimit: Math.max(aiBudget.maxCalls, rotationPool.totalWindowLimit),
+        rotationPool,
       },
     };
   }
@@ -869,13 +988,19 @@ async function startServer() {
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({
       status: 'ok',
-      geminiConfigured: Boolean(ai),
+      geminiConfigured: availableProviders.gemini,
+      openaiConfigured: availableProviders.openai,
+      rotationPool: modelRotator.getStatus(availableProviders),
       mapsConfigured: Boolean(process.env.VITE_GOOGLE_MAPS_API_KEY),
       acledConfigured: Boolean(process.env.ACLED_EMAIL && process.env.ACLED_PASSWORD),
       firmsConfigured: Boolean(process.env.NASA_FIRMS_API_KEY),
       cachedAgeSec: snapshotCache ? Math.round((Date.now() - lastUpstreamFetchMs) / 1000) : null,
       timestamp: new Date().toISOString(),
     });
+  });
+
+  app.get('/api/ai/status', (_req: Request, res: Response) => {
+    res.json(modelRotator.getStatus(availableProviders));
   });
 
   app.get('/api/snapshot', async (req: Request, res: Response) => {
@@ -1071,9 +1196,9 @@ async function startServer() {
       return;
     }
 
-    if (!ai) {
+    if (!availableProviders.gemini && !availableProviders.openai) {
       res.status(503).json({
-        error: 'Burmese translation service is not configured. Check GEMINI_API_KEY in Settings > Secrets.',
+        error: 'Burmese translation is not configured. Add GEMINI_API_KEY and/or OPENAI_API_KEY in Settings > Secrets.',
       });
       return;
     }
@@ -1088,33 +1213,30 @@ async function startServer() {
     }
 
     try {
-      const interaction = await ai.interactions.create({
-        model: 'gemini-helium',
-        store: false,
-        system_instruction:
+      const rotated = await runWithModelRotation({
+        systemInstruction:
           'You are a precise Myanmar-language news translator. Translate each title and summary into natural Burmese Unicode. Preserve names, places, townships, organizations, numbers, and dates accurately. Do not add facts or alter uncertainty. Return a JSON array of objects with exactly id, title_my, and summary_my.',
         input: JSON.stringify(pending),
-        generation_config: { thinking_level: 'low' },
-        response_format: {
-          type: 'text',
-          mime_type: 'application/json',
-          schema: {
-            type: 'array',
-            items: {
-              type: 'object',
-              properties: {
-                id: { type: 'string' },
-                title_my: { type: 'string' },
-                summary_my: { type: 'string' },
-              },
-              required: ['id', 'title_my', 'summary_my'],
+        jsonArraySchema: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string' },
+              title_my: { type: 'string' },
+              summary_my: { type: 'string' },
             },
+            required: ['id', 'title_my', 'summary_my'],
           },
         },
       });
 
-      const rawText = interaction.output_text?.trim() || '[]';
-      const rows = JSON.parse(rawText) as Array<{ id: string; title_my: string; summary_my: string }>;
+      const parsedJson = JSON.parse(rotated.text) as
+        | Array<{ id: string; title_my: string; summary_my: string }>
+        | { items?: Array<{ id: string; title_my: string; summary_my: string }>; translations?: Array<{ id: string; title_my: string; summary_my: string }> };
+      const rows = Array.isArray(parsedJson)
+        ? parsedJson
+        : parsedJson.items || parsedJson.translations || [];
       const byId = new Map(rows.map((r) => [r.id, r]));
 
       for (const item of pending) {
@@ -1123,7 +1245,7 @@ async function startServer() {
         const entry = {
           titleMy: String(row.title_my).trim(),
           summaryMy: String(row.summary_my || '').trim(),
-          model: 'gemini-helium',
+          model: `${rotated.provider}:${rotated.model}`,
         };
         const key = crypto
           .createHash('sha256')
@@ -1137,6 +1259,7 @@ async function startServer() {
         translations: results,
         cached: results.filter((r) => r.cached).length,
         translated: results.filter((r) => !r.cached).length,
+        modelUsed: `${rotated.provider}:${rotated.model}`,
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Translation failed';
@@ -1144,61 +1267,61 @@ async function startServer() {
     }
   });
 
-  // AI Health & Free-Tier Quota Agent
+  // AI Health & Free-Tier Quota Agent (uses automatic model rotation)
   app.post('/api/agent/health', async (_req: Request, res: Response) => {
     try {
       const snap = await getSnapshot(false);
       const now = Date.now();
-      const budgetUsed = aiBudget.timestamps.filter((t) => now - t < aiBudget.windowMs).length;
+      const poolBefore = modelRotator.getStatus(availableProviders, now);
       const policy = recommendPollIntervalMs({
         feedsOk: snap.sourcesHealth.feedsOk,
         feedsTotal: snap.sourcesHealth.totalFeeds,
-        budgetUsed,
-        budgetLimit: aiBudget.maxCalls,
+        budgetUsed: poolBefore.totalWindowUsed,
+        budgetLimit: Math.max(1, poolBefore.totalWindowLimit),
       });
 
-      if (ai && now - lastAgentNarrativeMs > 60_000) {
+      if ((availableProviders.gemini || availableProviders.openai) && now - lastAgentNarrativeMs > 60_000) {
         const budgetCheck = consumeBudget(aiBudget, now);
         aiBudget = budgetCheck.next;
         if (budgetCheck.allowed) {
-          const compact = {
-            feedsOk: snap.sourcesHealth.feedsOk,
-            totalFeeds: snap.sourcesHealth.totalFeeds,
-            staleCount: snap.sourcesHealth.staleCount,
-            failedFeeds: snap.sourcesHealth.runs
-              .filter((r) => r.status !== 'ok')
-              .slice(0, 6)
-              .map((r) => ({ name: r.name, status: r.status, error: r.error })),
-            budgetUsed: budgetCheck.used,
-            budgetLimit: aiBudget.maxCalls,
-            reportsCount: snap.kpis.totalReports,
-          };
-          const interaction = await ai.interactions.create({
-            model: 'gemini-helium',
-            store: false,
-            system_instruction:
-              'You are the Dashboard Health & Pooling Agent for the Myanmar Conflict Monitor. Give a concise 2-sentence operational summary of feed health, backoff status, and how to preserve free-tier API quotas.',
-            input: JSON.stringify(compact),
-            generation_config: { thinking_level: 'low' },
-          });
-          const summary = interaction.output_text?.trim();
-          if (summary) {
+          try {
+            const compact = {
+              feedsOk: snap.sourcesHealth.feedsOk,
+              totalFeeds: snap.sourcesHealth.totalFeeds,
+              staleCount: snap.sourcesHealth.staleCount,
+              failedFeeds: snap.sourcesHealth.runs
+                .filter((r) => r.status !== 'ok')
+                .slice(0, 6)
+                .map((r) => ({ name: r.name, status: r.status, error: r.error })),
+              activeModels: poolBefore.activeModels,
+              modelUsage: `${poolBefore.totalWindowUsed}/${poolBefore.totalWindowLimit}`,
+              reportsCount: snap.kpis.totalReports,
+            };
+            const rotated = await runWithModelRotation({
+              systemInstruction:
+                'You are the Dashboard Health & Pooling Agent for the Myanmar Conflict Monitor. Give a concise 2-sentence operational summary of feed health, backoff status, and free-tier Gemini/OpenAI model rotation usage.',
+              input: JSON.stringify(compact),
+            });
             lastAgentNarrative = {
-              summary,
+              summary: rotated.text,
               generatedAt: new Date().toISOString(),
               aiEnhanced: true,
+              model: `${rotated.provider}:${rotated.model}`,
             };
             lastAgentNarrativeMs = now;
+          } catch {
+            // Fall back cleanly to deterministic policy summary
           }
         }
       }
 
+      const poolAfter = modelRotator.getStatus(availableProviders);
       const report: AgentHealthReport = {
         status: policy.status,
         recommendedPollMs: policy.recommendedPollMs,
-        upstreamBudgetUsed: aiBudget.timestamps.filter((t) => Date.now() - t < aiBudget.windowMs).length,
-        upstreamBudgetLimit: aiBudget.maxCalls,
-        windowMinutes: 10,
+        upstreamBudgetUsed: poolAfter.totalWindowUsed,
+        upstreamBudgetLimit: Math.max(aiBudget.maxCalls, poolAfter.totalWindowLimit),
+        windowMinutes: poolAfter.windowMinutes,
         activeBackoffFeeds: snap.sourcesHealth.runs
           .filter((r) => r.status !== 'ok')
           .slice(0, 8)
@@ -1206,6 +1329,7 @@ async function startServer() {
         summary: lastAgentNarrative?.summary || policy.reason,
         generatedAt: lastAgentNarrative?.generatedAt || new Date().toISOString(),
         aiEnhanced: lastAgentNarrative?.aiEnhanced ?? false,
+        rotationPool: poolAfter,
       };
       res.json(report);
     } catch (err) {
@@ -1213,15 +1337,17 @@ async function startServer() {
     }
   });
 
-  // On-Demand Analyst AI Assistant
+  // On-Demand Analyst AI Assistant (with automatic Gemini / OpenAI rotation)
   app.post('/api/assistant', async (req: Request, res: Response) => {
     const parsed = assistantSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: 'Invalid message payload.' });
       return;
     }
-    if (!ai) {
-      res.status(503).json({ error: 'AI assistant is not configured.' });
+    if (!availableProviders.gemini && !availableProviders.openai) {
+      res.status(503).json({
+        error: 'AI assistant is not configured. Add GEMINI_API_KEY and/or OPENAI_API_KEY in Settings > Secrets.',
+      });
       return;
     }
 
@@ -1258,18 +1384,18 @@ async function startServer() {
         .map((h) => `${h.role === 'user' ? 'Analyst' : 'Assistant'}: ${h.content}`)
         .join('\n');
 
-      const interaction = await ai.interactions.create({
-        model: 'gemini-helium',
-        store: false,
-        system_instruction:
+      const rotated = await runWithModelRotation({
+        systemInstruction:
           `You are the Myanmar Conflict Monitor OSINT analyst assistant. Ground answers strictly in the current dashboard snapshot below. Distinguish reported claims from verified fact, preserve uncertainty, never invent sources or locations, and remind users this dashboard is not an emergency warning system.\n\nSNAPSHOT:\n${context}`,
         input: historyText ? `${historyText}\nAnalyst: ${parsed.data.message}` : parsed.data.message,
-        generation_config: { thinking_level: 'low' },
       });
 
-      const answer = interaction.output_text?.trim();
-      if (!answer) throw new Error('Empty model response');
-      res.json({ answer, model: 'gemini-helium', contextTimestamp: snap.timestamp });
+      res.json({
+        answer: rotated.text,
+        model: `${rotated.provider}:${rotated.model}`,
+        provider: rotated.provider,
+        contextTimestamp: snap.timestamp,
+      });
     } catch (err) {
       res.status(502).json({
         error: err instanceof Error ? err.message : 'Assistant temporarily unavailable.',
@@ -1324,7 +1450,10 @@ async function startServer() {
   // Vite dev middleware or static production serving
   if (!isProduction) {
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: false,
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);

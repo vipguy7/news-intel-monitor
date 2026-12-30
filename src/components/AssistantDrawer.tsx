@@ -5,6 +5,7 @@ interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
   timestamp: string;
+  model?: string;
 }
 
 interface AssistantDrawerProps {
@@ -55,7 +56,7 @@ export const AssistantDrawer: React.FC<AssistantDrawerProps> = ({ open, onClose 
           history: messages.slice(-6).map((m) => ({ role: m.role, content: m.content })),
         }),
       });
-      const data = (await res.json()) as { answer?: string; error?: string };
+      const data = (await res.json()) as { answer?: string; model?: string; error?: string };
       if (!res.ok || !data.answer) {
         throw new Error(data.error || 'Assistant unavailable.');
       }
@@ -65,6 +66,7 @@ export const AssistantDrawer: React.FC<AssistantDrawerProps> = ({ open, onClose 
           role: 'assistant',
           content: data.answer!,
           timestamp: new Date().toISOString(),
+          model: data.model,
         },
       ]);
     } catch (err) {
@@ -119,15 +121,21 @@ export const AssistantDrawer: React.FC<AssistantDrawerProps> = ({ open, onClose 
           )}
 
           {messages.map((msg, idx) => (
-            <div
-              key={`${msg.timestamp}-${idx}`}
-              className={`rounded-xl px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-wrap ${
-                msg.role === 'user'
-                  ? 'ml-8 bg-slate-900 dark:bg-sky-600 text-white'
-                  : 'mr-4 border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-200 font-myanmar'
-              }`}
-            >
-              {msg.content}
+            <div key={`${msg.timestamp}-${idx}`} className={msg.role === 'user' ? 'ml-8' : 'mr-4'}>
+              <div
+                className={`rounded-xl px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-wrap ${
+                  msg.role === 'user'
+                    ? 'bg-slate-900 dark:bg-sky-600 text-white'
+                    : 'border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-200 font-myanmar'
+                }`}
+              >
+                {msg.content}
+              </div>
+              {msg.role === 'assistant' && msg.model && (
+                <p className="mt-1 px-1 text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                  Answered via {msg.model}
+                </p>
+              )}
             </div>
           ))}
 

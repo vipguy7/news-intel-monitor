@@ -197,6 +197,30 @@ export interface SourceRunTelemetry {
   coverage?: string;
 }
 
+export interface ModelPoolEntryStatus {
+  id: string;
+  provider: 'gemini' | 'openai';
+  model: string;
+  label: string;
+  configured: boolean;
+  callsInWindow: number;
+  maxCallsPerWindow: number;
+  cooldownRemainingSec: number;
+  totalCalls: number;
+  totalFailures: number;
+  status: 'ready' | 'cooldown' | 'limit_reached' | 'unconfigured';
+  lastUsedAt: string | null;
+  lastError: string | null;
+}
+
+export interface ModelPoolStatus {
+  windowMinutes: number;
+  activeModels: number;
+  totalWindowUsed: number;
+  totalWindowLimit: number;
+  models: ModelPoolEntryStatus[];
+}
+
 export interface AgentHealthReport {
   status: 'healthy' | 'throttled' | 'degraded';
   recommendedPollMs: number;
@@ -207,6 +231,7 @@ export interface AgentHealthReport {
   summary: string;
   generatedAt: string;
   aiEnhanced: boolean;
+  rotationPool?: ModelPoolStatus;
 }
 
 export interface DailyTimelinePoint {

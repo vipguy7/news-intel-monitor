@@ -44,6 +44,7 @@ import {
   saveCachedTranslations,
   toggleKeywordInPrefs,
 } from '../preferencesStore.ts';
+import { ModelRotator } from '../modelRouter.ts';
 import type { FeedItem, MapEvent } from '../../types.ts';
 
 describe('Myanmar event classifier', () => {
@@ -367,5 +368,105 @@ describe('Agent backoff, quota budget & preferences store', () => {
     const loaded = loadCachedTranslations();
     expect(typeof loaded).toBe('object');
     expect(typeof clearCachedTranslations()).toBe('boolean');
+  });
+});
+
+describe('ModelRotator (Gemini & OpenAI free-tier pool)', () => {
+  it('rotates round-robin across Gemini and OpenAI when both providers are configured', () => {
+    const rotator = new ModelRotator(undefined, 60_000);
+    const both = { gemini: true, openai: true };
+    const t = 1_000_000;
+
+    const first = rotator.getCandidates(both, new Set(), t)[0];
+    expect(first.provider).toBe('gemini');
+    rotator.recordSuccess(first.id, t);
+
+    const second = rotator.getCandidates(both, new Set(), t + 100)[0];
+    expect(second.provider).toBe('openai');
+    rotator.recordSuccess(second.id, t + 100);
+
+    const third = rotator.getCandidates(both, new Set(), t + 200)[0];
+    expect(third.provider).toBe('gemini');
+    expect(third.id).not.toBe(first.id);
+  });
+
+  it('skips unconfigured providers when only one API key is available', () => {
+    const rotator = new ModelRotator(undefined, 60_000);
+    const geminiOnly = { gemini: true, openai: false };
+    const candidates = rotator.getCandidates(geminiOnly, new Set(), 1_000);
+    expect(candidates.length).toBe(3);
+    expect(candidates.every((c) => c.provider === 'gemini')).toBe(true);
+
+    const status = rotator.getStatus(geminiOnly, 1_000);
+    expect(status.activeModels).toBe(3);
+    expect(status.models.filter((m) => m.status === 'unconfigured').length).toBe(3);
+  });
+
+  it('applies cooldown backoff on 429/quota errors and fails over to the next model', () => {
+    const rotator = new ModelRotator(
+      [
+        { id: 'gemini:a', provider: 'gemini', model: 'a', label: 'Gemini A', maxCallsPerWindow: 2 },
+        { id: 'openai:b', provider: 'openai', model: 'b', label: 'OpenAI B', maxCallsPerWindow: 2 },
+      ],
+      60_000
+    );
+    const both = { gemini: true, openai: true };
+    const t = 10_000;
+
+    rotator.recordFailure('gemini:a', 'HTTP 429 quota exceeded', t);
+    const nextCandidates = rotator.getCandidates(both, new Set(), t + 1_000);
+    expect(nextCandidates.map((c) => c.id)).toEqual(['openai:b']);
+
+    const duringCooldown = rotator.getStatus(both, t + 1_000);
+    const failingEntry = duringCooldown.models.find((m) => m.id === 'gemini:a');
+    expect(failingEntry?.status).toBe('cooldown');
+    expect(failingEntry!.cooldownRemainingSec).toBeGreaterThan(100);
+
+    // After cooldown expires, model becomes ready again
+    const afterCooldown = rotator.getCandidates(both, new Set(), t + 200_000);
+    expect(afterCooldown.some((c) => c.id === 'gemini:a')).toBe(true);
+  });
+
+  it('enforces per-model rolling window caps until timestamps expire', () => {
+    const rotator = new ModelRotator(
+      [{ id: 'gemini:cap', provider: 'gemini', model: 'cap', label: 'Cap Model', maxCallsPerWindow: 2 }],
+      10_000
+    );
+    const geminiOnly = { gemini: true, openai: false };
+
+    rotator.recordSuccess('gemini:cap', 1_000);
+    rotator.recordSuccess('gemini:cap', 2_000);
+    expect(rotator.getCandidates(geminiOnly, new Set(), 3_000).length).toBe(0);
+    expect(rotator.getStatus(geminiOnly, 3_000).models[0].status).toBe('limit_reached');
+
+    // Once the first call rolls out of the 10s window, capacity frees up
+    expect(rotator.getCandidates(geminiOnly, new Set(), 12_000).length).toBe(1);
+    expect(rotator.getStatus(geminiOnly, 12_000).models[0].status).toBe('ready');
+  });
+
+  it('pauses all models for a provider on project-level 403 free-tier errors and cools down 404 deprecated models for 24h', () => {
+    const rotator = new ModelRotator(undefined, 60_000);
+    const both = { gemini: true, openai: true };
+    const t = 50_000;
+
+    rotator.recordFailure(
+      'gemini:gemini-helium',
+      '403 The Gemini API free tier is not available for this project. Please set up billing.',
+      t
+    );
+    const afterBillingBlock = rotator.getCandidates(both, new Set(), t + 1_000);
+    expect(afterBillingBlock.length).toBe(3);
+    expect(afterBillingBlock.every((c) => c.provider === 'openai')).toBe(true);
+    expect(afterBillingBlock[0].model).toBe('gpt-6-luna');
+
+    rotator.recordFailure(
+      'openai:gpt-6-luna',
+      'OpenAI HTTP 404: The model `gpt-6-luna` has been deprecated',
+      t + 1_000
+    );
+    const status = rotator.getStatus(both, t + 2_000);
+    const luna = status.models.find((m) => m.id === 'openai:gpt-6-luna');
+    expect(luna?.status).toBe('cooldown');
+    expect(luna!.cooldownRemainingSec).toBeGreaterThan(80_000);
   });
 });
